@@ -20,9 +20,21 @@
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
+  <canvas id="scene" aria-label="3D view of the solar system. Drag to rotate, scroll or pinch to zoom."></canvas>
+
   <a class="brand" href="./" aria-label="Helio, back to start">
     <img src="assets/logo.svg" alt="">
     <span>Helio</span>
   </a>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three.module.js",
+        "three/addons/": "./vendor/addons/"
+      }
+    }
+  </script>
+  <script type="module" src="js/main.js"></script>
 </body>
 </html>
