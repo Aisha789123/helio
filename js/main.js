@@ -5,7 +5,8 @@ import { createPlanets } from './planets.js';
 import { createOrbitLines } from './orbit-lines.js';
 import { createAsteroidBelt } from './asteroids.js';
 import { createSimClock } from './time.js';
-import { initTimeControls, initPlanetBar, initPanel, initLabels } from './ui.js';
+import { initTimeControls, initPlanetBar, initPanel, initLabels, formatDate } from './ui.js';
+import { initBirthday } from './birthday.js';
 import { planets as planetData } from './data/planets.js';
 
 const smallScreen = window.matchMedia('(max-width: 760px)');
@@ -29,10 +30,12 @@ const updateDate = initTimeControls(clock);
 const planetBar = initPlanetBar(planetData, select);
 const labels = initLabels(planets.list, select);
 const panel = initPanel(planetData, { onClose: deselect, onNavigate: select });
+const birthday = initBirthday({ onShow: showBirthday, onBackToToday: backToToday });
 
 function select(id) {
   const planet = planets.byId(id);
   if (rig.focus === planet) return;
+  if (birthday.isOpen) birthday.close();
   rig.flyTo(planet);
   panel.open(planet.data);
   planetBar.setActive(id);
@@ -51,13 +54,41 @@ function deselect() {
   updateViewShift();
 }
 
-// Keep the planet in the visible part of the screen when the panel is open
+// ---------- birthday ----------
+
+function showBirthday(birth) {
+  if (panel.isOpen) deselect();
+  birthday.close();
+  birthday.fill(birth);
+  clock.setPlaying(false);
+  updateDate.special = { day: formatDate(birth), text: 'Your birthday' };
+
+  // longer trips back in time get a little more time to play out
+  const years = Math.abs(clock.date - birth) / (365.25 * 86400000);
+  const duration = reducedMotion ? 0.8 : Math.min(6.5, 3.2 + years * 0.04);
+  clock.goTo(birth, duration, () => {
+    birthday.open();
+    updateViewShift();
+  });
+}
+
+function backToToday() {
+  birthday.close();
+  updateViewShift();
+  clock.goTo(new Date(), reducedMotion ? 0.6 : 2.6, () => {
+    updateDate.special = null;
+    clock.setPlaying(true);
+  });
+}
+
+// Keep the planet in the visible part of the screen when a panel is open
 // and keep the overview clear of the controls at the bottom on small screens.
 function updateViewShift() {
-  if (!panel.isOpen) return rig.setViewShift(0, stackedLayout.matches ? 70 : 0);
+  const open = panel.isOpen ? panel.panel : birthday.isOpen ? birthday.panel : null;
+  if (!open) return rig.setViewShift(0, stackedLayout.matches ? 70 : 0);
   // offset sizes ignore the slide-in transform, so this works mid-animation
-  if (smallScreen.matches) rig.setViewShift(0, panel.panel.offsetHeight / 2);
-  else rig.setViewShift(panel.panel.offsetWidth / 2, 0);
+  if (smallScreen.matches) rig.setViewShift(0, open.offsetHeight / 2);
+  else rig.setViewShift(open.offsetWidth / 2, 0);
 }
 
 // Tap or click on a planet. Planets can be tiny on screen, so we pick the
@@ -102,7 +133,9 @@ function screenRadius(planet) {
 }
 
 document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && panel.isOpen) deselect();
+  if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return;
+  if (panel.isOpen) deselect();
+  else if (birthday.isOpen) backToToday();
 });
 
 // ---------- render loop ----------

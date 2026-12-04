@@ -40,8 +40,9 @@ export function initTimeControls(clock) {
   clock.onChange(syncControls);
   syncControls();
 
-  // Called every frame, but only touches the page when the text changes
-  return function updateDate(date) {
+  // Called every frame, but only touches the page when the text changes.
+  // `special` can mark one day with its own label, like a birthday.
+  function updateDate(date) {
     const day = formatDate(date);
     const time = timeFormat.format(date);
     if (day !== lastDate) {
@@ -56,14 +57,18 @@ export function initTimeControls(clock) {
 
     const now = new Date();
     const sameDay = day === formatDate(now);
-    const state = sameDay ? 'Today' : date < now ? 'In the past' : 'In the future';
+    let state = sameDay ? 'Today' : date < now ? 'In the past' : 'In the future';
+    if (updateDate.special && updateDate.special.day === day) state = updateDate.special.text;
     if (state !== lastStatus) {
       status.textContent = state;
       status.classList.toggle('is-today', sameDay);
       todayButton.classList.toggle('is-away', !sameDay);
       lastStatus = state;
     }
-  };
+  }
+
+  updateDate.special = null;
+  return updateDate;
 }
 
 // ---------- number formatting for the info panel ----------

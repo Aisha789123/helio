@@ -80,6 +80,57 @@
     </div>
   </aside>
 
+  <button class="birthday-button" id="birthday-button" type="button" aria-haspopup="dialog">
+    <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1"/><circle cx="12.4" cy="3.6" r="1.6" fill="var(--accent)"/></svg>
+    Your birthday
+  </button>
+
+  <dialog class="dialog" id="birthday-dialog" aria-labelledby="birthday-title">
+    <form method="dialog" id="birthday-form">
+      <h2 class="dialog-title" id="birthday-title">When were you born?</h2>
+      <p class="dialog-text">See where the planets were that day, how old you are on each of them, and what the Moon looked like that night.</p>
+      <label class="field">
+        <span class="label">Date of birth</span>
+        <input type="date" id="birthday-input" name="birthday" required min="1900-01-01">
+      </label>
+      <p class="field-error" id="birthday-error" role="alert"></p>
+      <div class="dialog-actions">
+        <button class="text-button" type="button" id="birthday-cancel">Cancel</button>
+        <button class="primary-button" type="submit">Show me</button>
+      </div>
+    </form>
+  </dialog>
+
+  <aside class="panel birthday-panel" id="birthday-panel" aria-labelledby="birthday-heading" aria-hidden="true" inert>
+    <div class="panel-inner">
+      <button class="icon-button panel-close" id="birthday-close" type="button" aria-label="Close and go back to today">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5l9 9m0-9l-9 9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" fill="none"/></svg>
+      </button>
+      <p class="label">The sky on the day you were born</p>
+      <h2 class="panel-name birthday-date" id="birthday-heading"></h2>
+
+      <div class="moon-phase">
+        <svg class="moon-svg" id="moon-svg" viewBox="0 0 100 100" role="img" aria-labelledby="moon-name"></svg>
+        <div>
+          <p class="moon-name" id="moon-name"></p>
+          <p class="moon-lit" id="moon-lit"></p>
+        </div>
+      </div>
+
+      <p class="label">Your age on each planet</p>
+      <ol class="ages" id="ages"></ol>
+
+      <p class="label">Your next planet birthdays</p>
+      <ul class="next-birthdays" id="next-birthdays"></ul>
+
+      <div class="panel-nav">
+        <button class="text-button" id="birthday-change" type="button">Try another date</button>
+        <button class="text-button" id="birthday-today" type="button">Back to today &rarr;</button>
+      </div>
+      <p class="panel-source">Ages use each planet's orbital period from the NASA Planetary Fact Sheet. Moon phase is for 10 pm your local time.</p>
+    </div>
+  </aside>
+
   <footer class="footer">
     <p>Sizes and distances not to scale</p>
     <p>Planet textures: <a href="https://www.solarsystemscope.com/textures/" target="_blank" rel="noopener">Solar System Scope</a> (CC BY 4.0)</p>
