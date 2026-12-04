@@ -231,7 +231,7 @@ function frame() {
   // with reduced motion the sun and stars move much more slowly
   world.update(reducedMotion ? elapsed * 0.25 : elapsed);
   labels.update(world.camera, world.sun.radius);
-  world.renderer.render(world.scene, world.camera);
+  world.render();
 }
 
 window.addEventListener('resize', () => {

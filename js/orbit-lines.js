@@ -26,8 +26,8 @@ export function createOrbitLines(scene, planets, date) {
       uniforms: {
         color: { value: new THREE.Color('#F4EDE1') },
         head: { value: 0 },
-        opacity: { value: 0.035 },
-        trail: { value: 0.6 },
+        opacity: { value: 0.006 },
+        trail: { value: 0.32 },
         fade: { value: 1 },
       },
       vertexShader: /* glsl */ `
@@ -60,7 +60,7 @@ export function createOrbitLines(scene, planets, date) {
 
     const line = new THREE.Line(geometry, material);
     scene.add(line);
-    lines.set(planet.data.id, { line, material, base: 0.035 });
+    lines.set(planet.data.id, { line, material, base: 0.006 });
   }
 
   return {
@@ -75,7 +75,7 @@ export function createOrbitLines(scene, planets, date) {
     // Brighten one orbit and dim the rest, or reset with null
     highlight(id) {
       for (const [key, entry] of lines) {
-        const target = id === null ? entry.base : key === id ? 0.08 : 0.02;
+        const target = id === null ? entry.base : key === id ? 0.02 : 0.003;
         entry.material.uniforms.opacity.value = target;
       }
     },

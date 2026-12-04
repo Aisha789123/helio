@@ -175,7 +175,7 @@ export const moon = {
 // Sizes in the 3D scene. Real sizes would make the inner planets invisible,
 // so these are hand-tuned to keep the order and rough proportions.
 export const sceneRadius = {
-  sun: 7,
+  sun: 8.5,
   mercury: 1.1,
   venus: 1.8,
   earth: 1.9,

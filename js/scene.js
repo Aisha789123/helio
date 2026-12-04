@@ -1,11 +1,16 @@
 import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { loadTexture, makeGlowTexture } from './textures.js';
 import { sceneRadius } from './data/planets.js';
 import { fovFor } from './camera.js';
 
 export function createScene(canvas) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  const pixelRatio = Math.min(window.devicePixelRatio, 2);
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(pixelRatio);
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -23,6 +28,23 @@ export function createScene(canvas) {
   scene.add(sunLight);
   scene.add(new THREE.AmbientLight('#8c96b8', 0.045));
 
+  // Bloom makes the sun glow. Only very bright pixels (the sun, a few stars) pass the threshold.
+  // The render target keeps multisampling, so edges and orbit lines stay smooth.
+  const target = new THREE.WebGLRenderTarget(window.innerWidth * pixelRatio, window.innerHeight * pixelRatio, {
+    type: THREE.HalfFloatType,
+    samples: pixelRatio > 1 ? 2 : 4,
+  });
+  const composer = new EffectComposer(renderer, target);
+  composer.setPixelRatio(pixelRatio);
+  composer.setSize(window.innerWidth, window.innerHeight);
+  composer.addPass(new RenderPass(scene, camera));
+  const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.55, 0.35, 1.0);
+  // run the blur at CSS-pixel resolution; on phones that halves the work
+  const setBloomSize = bloom.setSize.bind(bloom);
+  bloom.setSize = (width, height) => setBloomSize(width / pixelRatio, height / pixelRatio);
+  composer.addPass(bloom);
+  composer.addPass(new OutputPass());
+
   const sky = createSky();
   scene.add(sky.group);
 
@@ -33,6 +55,7 @@ export function createScene(canvas) {
     const width = window.innerWidth;
     const height = window.innerHeight;
     renderer.setSize(width, height);
+    composer.setSize(width, height);
     camera.aspect = width / height;
     camera.fov = fovFor(camera.aspect);
     camera.updateProjectionMatrix();
@@ -43,7 +66,11 @@ export function createScene(canvas) {
     sun.update(elapsed);
   }
 
-  return { renderer, scene, camera, sun, sky, resize, update };
+  function render() {
+    composer.render();
+  }
+
+  return { renderer, scene, camera, sun, sky, resize, update, render };
 }
 
 function createSky() {
@@ -181,7 +208,7 @@ function createSun() {
         float mu = max(dot(normalize(vNormal), normalize(vViewDir)), 0.0);
         color *= mix(vec3(0.85, 0.42, 0.18), vec3(1.0), pow(mu, 0.45));
 
-        gl_FragColor = vec4(color * 2.3 * brightness, 1.0);
+        gl_FragColor = vec4(color * 1.75 * brightness, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
@@ -220,6 +247,20 @@ function createSun() {
   }));
   outerGlow.scale.setScalar(radius * 13);
 
+  // Faint light rays, two layers turning slowly in opposite directions
+  const rays = [0, 1].map((i) => {
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: makeRaysTexture(i ? 22 : 15, i * 7),
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      transparent: true,
+      opacity: 0.22,
+    }));
+    sprite.scale.setScalar(radius * (i ? 9 : 11));
+    group.add(sprite);
+    return sprite;
+  });
+
   group.add(outerGlow, innerGlow);
 
   let glowAmount = 1;
@@ -237,10 +278,51 @@ function createSun() {
       // a very slow breathing in the corona
       const pulse = 1 + Math.sin(elapsed * 0.6) * 0.025;
       innerGlow.scale.setScalar(radius * 5 * pulse * (0.6 + 0.4 * glowAmount));
-      innerGlow.material.opacity = glowAmount;
+      innerGlow.material.opacity = 0.75 * glowAmount;
       outerGlow.scale.setScalar(radius * 13 * (0.5 + 0.5 * glowAmount));
-      outerGlow.material.opacity = 0.8 * glowAmount;
+      outerGlow.material.opacity = 0.24 * glowAmount;
       surface.rotation.y = elapsed * 0.01;
+      rays[0].material.rotation = elapsed * 0.012;
+      rays[1].material.rotation = -elapsed * 0.008;
+      rays[0].material.opacity = (0.075 + Math.sin(elapsed * 0.4) * 0.015) * glowAmount;
+      rays[1].material.opacity = (0.06 + Math.sin(elapsed * 0.3 + 1) * 0.015) * glowAmount;
     },
   };
+}
+
+// Thin soft streaks from the centre, drawn once on a canvas
+function makeRaysTexture(count, seed) {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  ctx.translate(size / 2, size / 2);
+  ctx.globalCompositeOperation = 'lighter';
+
+  // simple repeatable random numbers, so the rays look the same every visit
+  let n = seed + 1;
+  const random = () => ((n = (n * 16807) % 2147483647) / 2147483647);
+
+  for (let i = 0; i < count; i++) {
+    const angle = (i / count) * Math.PI * 2 + random() * 0.3;
+    const length = size * (0.28 + random() * 0.2);
+    const width = 2 + random() * 5;
+    const gradient = ctx.createLinearGradient(0, 0, length, 0);
+    gradient.addColorStop(0, 'rgba(255, 214, 160, 0.9)');
+    gradient.addColorStop(0.35, 'rgba(255, 170, 100, 0.25)');
+    gradient.addColorStop(1, 'rgba(255, 140, 80, 0)');
+    ctx.save();
+    ctx.rotate(angle);
+    ctx.fillStyle = gradient;
+    ctx.beginPath();
+    ctx.moveTo(0, -width);
+    ctx.lineTo(length, 0);
+    ctx.lineTo(0, width);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
 }
