@@ -17,7 +17,7 @@ export function createScene(canvas) {
   renderer.toneMappingExposure = 1.05;
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#05060c');
+  scene.background = new THREE.Color('#040509');
 
   const aspect = window.innerWidth / window.innerHeight;
   const camera = new THREE.PerspectiveCamera(fovFor(aspect), aspect, 0.05, 8000);
@@ -76,38 +76,75 @@ export function createScene(canvas) {
 function createSky() {
   const group = new THREE.Group();
 
-  // Milky Way photo on the inside of a huge sphere
+  // Milky Way photo on the inside of a huge sphere, kept dim so it stays in the background.
+  // It's read from a blurrier mip level: the soft band stays, but the photo's stars
+  // (which would look like smudges when stretched this big) fade away.
+  // The sharp stars come from the point layers below.
   const milkyWay = new THREE.Mesh(
     new THREE.SphereGeometry(4000, 48, 24),
-    new THREE.MeshBasicMaterial({
-      map: loadTexture('2k_stars_milky_way.jpg', { base: '#05060c', accent: '#1a1c2a', noise: 0.6 }),
+    new THREE.ShaderMaterial({
+      uniforms: {
+        map: { value: loadTexture('2k_stars_milky_way.jpg', { base: '#05060c', accent: '#1a1c2a', noise: 0.6 }) },
+        strength: { value: 0.32 },
+      },
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform sampler2D map;
+        uniform float strength;
+        varying vec2 vUv;
+        void main() {
+          vec3 color = texture2D(map, vUv, 3.0).rgb;
+          gl_FragColor = vec4(color * strength * vec3(0.95, 0.95, 1.05), 1.0);
+        }
+      `,
       side: THREE.BackSide,
-      color: new THREE.Color(0.55, 0.55, 0.6),
       depthWrite: false,
     })
   );
-  // the sky always draws first, behind everything else
-  milkyWay.renderOrder = -2;
   // tilt it so the band crosses the scene at an angle, like it does in the real sky
   milkyWay.rotation.set(THREE.MathUtils.degToRad(60), 0, THREE.MathUtils.degToRad(-20));
+  // the sky always draws first, behind everything else
+  milkyWay.renderOrder = -2;
   group.add(milkyWay);
 
-  // A layer of brighter stars in front of the photo, with a slow twinkle
-  const count = 2600;
+  // Three layers of stars: lots of faint ones, some medium, a handful of bright ones
+  const layers = [
+    makeStarLayer({ count: 4500, size: [0.6, 1.1], brightness: 0.45, twinkle: 0.12 }),
+    makeStarLayer({ count: 1100, size: [1.1, 1.8], brightness: 0.7, twinkle: 0.18 }),
+    makeStarLayer({ count: 140, size: [1.8, 2.8], brightness: 1, twinkle: 0.22 }),
+  ];
+  layers.forEach((layer) => group.add(layer.points));
+
+  return {
+    group,
+    milkyWay,
+    update(elapsed) {
+      layers.forEach((layer) => (layer.uniforms.time.value = elapsed));
+    },
+  };
+}
+
+function makeStarLayer({ count, size, brightness, twinkle }) {
   const positions = new Float32Array(count * 3);
   const colors = new Float32Array(count * 3);
   const sizes = new Float32Array(count);
   const phases = new Float32Array(count);
-  const tints = [new THREE.Color('#ffffff'), new THREE.Color('#ffe9d1'), new THREE.Color('#d8e2ff'), new THREE.Color('#fff4e8')];
+  const tints = ['#ffffff', '#ffe9d1', '#d8e2ff', '#fff4e8', '#ffd9b8'].map((c) => new THREE.Color(c));
+  const dir = new THREE.Vector3();
 
   for (let i = 0; i < count; i++) {
-    const dir = new THREE.Vector3().randomDirection();
+    dir.randomDirection();
     const radius = 2600 + Math.random() * 900;
     positions.set([dir.x * radius, dir.y * radius, dir.z * radius], i * 3);
     const tint = tints[Math.floor(Math.random() * tints.length)];
     colors.set([tint.r, tint.g, tint.b], i * 3);
-    // most stars are faint, a few are bright
-    sizes[i] = 0.6 + Math.pow(Math.random(), 6) * 3.2;
+    sizes[i] = size[0] + Math.random() * (size[1] - size[0]);
     phases[i] = Math.random() * Math.PI * 2;
   }
 
@@ -117,34 +154,39 @@ function createSky() {
   geometry.setAttribute('size', new THREE.BufferAttribute(sizes, 1));
   geometry.setAttribute('phase', new THREE.BufferAttribute(phases, 1));
 
+  const uniforms = {
+    time: { value: 0 },
+    pixelRatio: { value: Math.min(window.devicePixelRatio, 2) },
+    brightness: { value: brightness },
+    twinkle: { value: twinkle },
+  };
+
   const material = new THREE.ShaderMaterial({
-    uniforms: {
-      time: { value: 0 },
-      pixelRatio: { value: Math.min(window.devicePixelRatio, 2) },
-      opacity: { value: 1 },
-    },
+    uniforms,
     vertexShader: /* glsl */ `
       attribute float size;
       attribute float phase;
       uniform float time;
       uniform float pixelRatio;
+      uniform float twinkle;
       varying vec3 vColor;
-      varying float vTwinkle;
+      varying float vLight;
       void main() {
         vColor = color;
-        vTwinkle = 0.75 + 0.25 * sin(time * 1.3 + phase);
-        gl_PointSize = size * pixelRatio * 1.6;
+        // each star breathes at its own slow pace
+        vLight = 1.0 - twinkle + twinkle * sin(time * (0.6 + fract(phase) * 0.9) + phase);
+        gl_PointSize = size * pixelRatio;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }
     `,
     fragmentShader: /* glsl */ `
-      uniform float opacity;
+      uniform float brightness;
       varying vec3 vColor;
-      varying float vTwinkle;
+      varying float vLight;
       void main() {
         float d = length(gl_PointCoord - 0.5);
-        float alpha = smoothstep(0.5, 0.0, d);
-        gl_FragColor = vec4(vColor, alpha * vTwinkle * opacity);
+        float alpha = smoothstep(0.5, 0.05, d);
+        gl_FragColor = vec4(vColor * brightness * vLight, alpha);
       }
     `,
     vertexColors: true,
@@ -153,18 +195,9 @@ function createSky() {
     blending: THREE.AdditiveBlending,
   });
 
-  const stars = new THREE.Points(geometry, material);
-  stars.renderOrder = -1;
-  group.add(stars);
-
-  return {
-    group,
-    stars,
-    milkyWay,
-    update(elapsed) {
-      material.uniforms.time.value = elapsed;
-    },
-  };
+  const points = new THREE.Points(geometry, material);
+  points.renderOrder = -1;
+  return { points, uniforms };
 }
 
 function createSun() {
