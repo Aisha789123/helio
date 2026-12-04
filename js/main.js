@@ -33,7 +33,8 @@ setTimeout(() => onLoaded(), 15000);
 const canvas = document.querySelector('#scene');
 const world = createScene(canvas);
 const rig = createCameraRig(world.camera, canvas, { reducedMotion });
-const clock = createSimClock({ speedIndex: 1 });
+const DEFAULT_SPEED = 1; // one minute per second
+const clock = createSimClock({ speedIndex: DEFAULT_SPEED });
 
 const planets = createPlanets(world.scene);
 const orbitLines = createOrbitLines(world.scene, planets.list, clock.date);
@@ -45,8 +46,9 @@ overviewPosition(world.camera, world.camera.position);
 
 const updateDate = initTimeControls(clock, {
   onToday: () => {
-    if (birthday.isOpen) backToToday();
-    else clock.goTo(new Date(), reducedMotion ? 0.4 : 1.6);
+    if (birthday.isOpen) return backToToday();
+    clock.setSpeed(DEFAULT_SPEED);
+    clock.goTo(new Date(), reducedMotion ? 0.4 : 1.6);
   },
 });
 const planetBar = initPlanetBar(planetData, select);
@@ -108,6 +110,7 @@ function backToToday() {
   updateViewShift();
   clock.goTo(new Date(), reducedMotion ? 0.6 : 2.6, () => {
     updateDate.special = null;
+    clock.setSpeed(DEFAULT_SPEED);
     clock.setPlaying(true);
   });
 }
