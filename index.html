@@ -19,7 +19,7 @@
   <link rel="stylesheet" href="css/fonts.css">
   <link rel="stylesheet" href="css/style.css">
 </head>
-<body>
+<body class="is-loading is-intro">
   <canvas id="scene" aria-label="3D view of the solar system. Drag to rotate, scroll or pinch to zoom."></canvas>
 
   <a class="brand" href="./" aria-label="Helio, back to start">
@@ -39,7 +39,7 @@
         <svg class="icon-play" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.2v9.6a.6.6 0 0 0 .9.5l7.4-4.8a.6.6 0 0 0 0-1L5.9 2.7a.6.6 0 0 0-.9.5z"/></svg>
       </button>
       <label class="visually-hidden" for="speed-input">Speed</label>
-      <input class="speed" id="speed-input" type="range" min="0" max="6" step="1" value="2">
+      <input class="speed" id="speed-input" type="range" min="0" max="6" step="1" value="1">
       <output class="speed-label" id="speed-label" for="speed-input"></output>
       <button class="text-button" id="today-button" type="button">Today</button>
     </div>
@@ -136,6 +136,22 @@
     <p>Planet textures: <a href="https://www.solarsystemscope.com/textures/" target="_blank" rel="noopener">Solar System Scope</a> (CC BY 4.0)</p>
     <p>Made by Aisha</p>
   </footer>
+
+  <div class="intro-title" id="intro-title">
+    <h1>Helio</h1>
+    <p>The planets, where they are today.</p>
+  </div>
+  <button class="skip-button" id="skip-button" type="button">Skip intro</button>
+
+  <div class="loader" id="loader" role="status" aria-live="polite">
+    <img class="loader-mark" src="assets/logo.svg" alt="">
+    <div class="loader-bar" aria-hidden="true"><span id="loader-fill"></span></div>
+    <p class="loader-text"><span id="loader-text">Loading the planets</span></p>
+  </div>
+
+  <noscript>
+    <p class="noscript">Helio needs JavaScript and WebGL to show the solar system.</p>
+  </noscript>
 
   <script type="importmap">
     {

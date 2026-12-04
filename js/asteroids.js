@@ -21,6 +21,7 @@ export function createAsteroidBelt(scene, { count = 3000 } = {}) {
     roughness: 1,
     metalness: 0,
     flatShading: true,
+    transparent: true,
   });
 
   const dummy = new THREE.Object3D();
@@ -57,6 +58,10 @@ export function createAsteroidBelt(scene, { count = 3000 } = {}) {
 
   return {
     group,
+    setOpacity(value) {
+      material.opacity = value;
+      group.visible = value > 0.001;
+    },
     update(date) {
       const days = julianDate(date) - 2451545.0;
       for (const band of bands) {

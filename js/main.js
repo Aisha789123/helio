@@ -7,16 +7,33 @@ import { createAsteroidBelt } from './asteroids.js';
 import { createSimClock } from './time.js';
 import { initTimeControls, initPlanetBar, initPanel, initLabels, formatDate } from './ui.js';
 import { initBirthday } from './birthday.js';
+import { createIntro } from './intro.js';
+import { loadingManager } from './textures.js';
 import { planets as planetData } from './data/planets.js';
 
 const smallScreen = window.matchMedia('(max-width: 760px)');
 const stackedLayout = window.matchMedia('(max-width: 1060px)');
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+// ---------- loading screen ----------
+
+const loaderFill = document.querySelector('#loader-fill');
+const loaderText = document.querySelector('#loader-text');
+let loaded = false;
+
+loadingManager.onProgress = (url, done, total) => {
+  const share = done / total;
+  loaderFill.style.transform = `scaleX(${share})`;
+  loaderText.textContent = `Loading the planets · ${Math.round(share * 100)}%`;
+};
+loadingManager.onLoad = () => onLoaded();
+// never leave people stuck on the loader if a file hangs
+setTimeout(() => onLoaded(), 15000);
+
 const canvas = document.querySelector('#scene');
 const world = createScene(canvas);
 const rig = createCameraRig(world.camera, canvas, { reducedMotion });
-const clock = createSimClock({ speedIndex: reducedMotion ? 1 : 2 });
+const clock = createSimClock({ speedIndex: 1 });
 
 const planets = createPlanets(world.scene);
 const orbitLines = createOrbitLines(world.scene, planets.list, clock.date);
@@ -35,6 +52,7 @@ const birthday = initBirthday({ onShow: showBirthday, onBackToToday: backToToday
 function select(id) {
   const planet = planets.byId(id);
   if (rig.focus === planet) return;
+  if (intro.running) intro.skip();
   if (birthday.isOpen) birthday.close();
   rig.flyTo(planet);
   panel.open(planet.data);
@@ -102,7 +120,7 @@ canvas.addEventListener('pointerup', (event) => {
   const moved = Math.hypot(event.clientX - pointerStart.x, event.clientY - pointerStart.y);
   const quick = performance.now() - pointerStart.time < 500;
   pointerStart = null;
-  if (moved > 6 || !quick) return;
+  if (moved > 6 || !quick || intro.running) return;
   const planet = pickPlanet(event.clientX, event.clientY);
   if (planet) select(planet.data.id);
 });
@@ -134,9 +152,37 @@ function screenRadius(planet) {
 
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return;
+  if (intro.running) return intro.skip();
   if (panel.isOpen) deselect();
   else if (birthday.isOpen) backToToday();
 });
+
+// ---------- intro ----------
+
+const intro = createIntro({
+  world,
+  rig,
+  planets,
+  orbitLines,
+  belt,
+  onDone: () => {
+    labels.setVisible(true);
+    updateViewShift();
+  },
+});
+intro.prepare();
+labels.setVisible(false);
+
+function onLoaded() {
+  if (loaded) return;
+  loaded = true;
+  // compile shaders now so the first frames of the intro don't stutter
+  world.renderer.compile(world.scene, world.camera);
+  document.querySelector('#loader').classList.add('is-done');
+  document.body.classList.remove('is-loading');
+  if (reducedMotion) intro.skip();
+  else intro.start();
+}
 
 // ---------- render loop ----------
 
@@ -157,10 +203,15 @@ function frame() {
   for (const planet of planets.list) orbitLines.setProgress(planet.data.id, planet.progress);
   updateDate(date);
 
-  rig.update(delta);
+  if (intro.running) {
+    intro.update(delta);
+    rig.updateView(delta);
+  } else {
+    rig.update(delta);
+  }
   world.sky.group.position.copy(world.camera.position);
   world.update(elapsed);
-  labels.update(world.camera);
+  labels.update(world.camera, world.sun.radius);
   world.renderer.render(world.scene, world.camera);
 }
 

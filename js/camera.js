@@ -126,6 +126,10 @@ export function createCameraRig(camera, domElement, { reducedMotion = false } = 
     flyTo,
     flyHome,
     update,
+    // used while something else (the intro) moves the camera
+    updateView(delta) {
+      applyViewShift(delta);
+    },
     get focus() {
       return focus;
     },

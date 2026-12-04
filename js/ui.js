@@ -185,24 +185,41 @@ export function initLabels(planets, onSelect) {
   labels.sort((a, b) => b.planet.radius - a.planet.radius);
 
   const v = new THREE.Vector3();
+  const sunCenter = new THREE.Vector3();
+  const sunEdge = new THREE.Vector3();
   const placed = [];
 
   return {
     setVisible(visible) {
       layer.classList.toggle('is-hidden', !visible);
     },
-    update(camera) {
+    update(camera, sunRadius) {
       const width = window.innerWidth;
       const height = window.innerHeight;
       placed.length = 0;
+
+      // the sun's size on screen, so labels can step around it
+      sunCenter.set(0, 0, 0).project(camera);
+      sunEdge.copy(camera.up).multiplyScalar(sunRadius * 1.6).project(camera);
+      const sunX = (sunCenter.x * 0.5 + 0.5) * width;
+      const sunY = (-sunCenter.y * 0.5 + 0.5) * height;
+      const sunSize = Math.abs(sunEdge.y - sunCenter.y) * 0.5 * height;
+
       for (const { planet, button } of labels) {
         v.copy(planet.group.position).project(camera);
         if (v.z > 1) {
           button.style.visibility = 'hidden';
           continue;
         }
-        let x = (v.x * 0.5 + 0.5) * width + 6;
-        let y = (-v.y * 0.5 + 0.5) * height - 17;
+        const px = (v.x * 0.5 + 0.5) * width;
+        const py = (-v.y * 0.5 + 0.5) * height;
+        let x = px + 6;
+        let y = py - 17;
+        // label would run into the sun: put it on the other side of the planet
+        const labelWidth = button.offsetWidth;
+        if (px < sunX && px + labelWidth > sunX - sunSize && Math.abs(py - sunY) < sunSize) {
+          x = px - 6 - labelWidth;
+        }
         for (const other of placed) {
           if (Math.abs(other.y - y) < 16 && Math.abs(other.x - x) < 70) y = other.y + 16;
         }

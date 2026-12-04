@@ -13,7 +13,7 @@ export const SPEEDS = [
 
 const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
-export function createSimClock({ speedIndex = 2 } = {}) {
+export function createSimClock({ speedIndex = 1 } = {}) {
   let time = Date.now();
   let playing = true;
   let speed = speedIndex;
