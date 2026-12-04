@@ -32,16 +32,16 @@ export function createScene(canvas) {
   // The render target keeps multisampling, so edges and orbit lines stay smooth.
   const target = new THREE.WebGLRenderTarget(window.innerWidth * pixelRatio, window.innerHeight * pixelRatio, {
     type: THREE.HalfFloatType,
-    samples: pixelRatio > 1 ? 2 : 4,
+    samples: 2,
   });
   const composer = new EffectComposer(renderer, target);
   composer.setPixelRatio(pixelRatio);
   composer.setSize(window.innerWidth, window.innerHeight);
   composer.addPass(new RenderPass(scene, camera));
   const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.55, 0.35, 1.0);
-  // run the blur at CSS-pixel resolution; on phones that halves the work
+  // the glow is soft anyway, so the blur runs at half the screen's CSS size
   const setBloomSize = bloom.setSize.bind(bloom);
-  bloom.setSize = (width, height) => setBloomSize(width / pixelRatio, height / pixelRatio);
+  bloom.setSize = (width, height) => setBloomSize(width / pixelRatio / 2, height / pixelRatio / 2);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
 
@@ -63,7 +63,7 @@ export function createScene(canvas) {
 
   function update(elapsed) {
     sky.update(elapsed);
-    sun.update(elapsed);
+    sun.update(elapsed, camera);
   }
 
   function render() {
@@ -289,12 +289,23 @@ function createSun() {
       transparent: true,
       opacity: 0.22,
     }));
-    sprite.scale.setScalar(radius * (i ? 9 : 11));
+    sprite.userData.size = radius * (i ? 9 : 11);
     group.add(sprite);
     return sprite;
   });
 
   group.add(outerGlow, innerGlow);
+
+  // The glow sprites are pushed far behind the sun (and scaled up to look the same),
+  // so they light up empty space but never wash over a planet on the far side.
+  const PUSH_BACK = 600;
+  const toCamera = new THREE.Vector3();
+  function placeBehindSun(sprite, size, camera) {
+    toCamera.copy(camera.position);
+    const distance = Math.max(toCamera.length(), 1);
+    sprite.position.copy(toCamera).multiplyScalar(-PUSH_BACK / distance);
+    sprite.scale.setScalar(size * (distance + PUSH_BACK) / distance);
+  }
 
   let glowAmount = 1;
 
@@ -305,15 +316,16 @@ function createSun() {
     setGlow(amount) {
       glowAmount = amount;
     },
-    update(elapsed) {
+    update(elapsed, camera) {
       surfaceMaterial.uniforms.time.value = elapsed;
       surfaceMaterial.uniforms.brightness.value = 0.35 + 0.65 * glowAmount;
       // a very slow breathing in the corona
       const pulse = 1 + Math.sin(elapsed * 0.6) * 0.025;
-      innerGlow.scale.setScalar(radius * 5 * pulse * (0.6 + 0.4 * glowAmount));
+      placeBehindSun(innerGlow, radius * 5 * pulse * (0.6 + 0.4 * glowAmount), camera);
       innerGlow.material.opacity = 0.75 * glowAmount;
-      outerGlow.scale.setScalar(radius * 13 * (0.5 + 0.5 * glowAmount));
+      placeBehindSun(outerGlow, radius * 13 * (0.5 + 0.5 * glowAmount), camera);
       outerGlow.material.opacity = 0.24 * glowAmount;
+      rays.forEach((sprite) => placeBehindSun(sprite, sprite.userData.size, camera));
       surface.rotation.y = elapsed * 0.01;
       rays[0].material.rotation = elapsed * 0.012;
       rays[1].material.rotation = -elapsed * 0.008;

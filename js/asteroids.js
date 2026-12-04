@@ -99,7 +99,7 @@ function randomBeltPoint(band, point) {
 // A lumpy sphere: an icosahedron with its surface pushed in and out a little,
 // then smooth-shaded so it looks like a worn rock instead of a low-poly gem.
 function makeRockGeometry() {
-  const geometry = mergeCloseVertices(new THREE.IcosahedronGeometry(1, 2));
+  const geometry = mergeCloseVertices(new THREE.IcosahedronGeometry(1, 1));
   const position = geometry.attributes.position;
   const v = new THREE.Vector3();
   for (let i = 0; i < position.count; i++) {
