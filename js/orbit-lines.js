@@ -29,6 +29,7 @@ export function createOrbitLines(scene, planets, date) {
         opacity: { value: 0.006 },
         trail: { value: 0.32 },
         fade: { value: 1 },
+        shown: { value: 1 },
       },
       vertexShader: /* glsl */ `
         attribute float progress;
@@ -44,6 +45,7 @@ export function createOrbitLines(scene, planets, date) {
         uniform float opacity;
         uniform float trail;
         uniform float fade;
+        uniform float shown;
         varying float vProgress;
         void main() {
           float behind = fract(head - vProgress);
@@ -51,7 +53,7 @@ export function createOrbitLines(scene, planets, date) {
           float glow = pow(1.0 - behind, 5.0) * trail;
           // cut the line right in front of the planet so the trail has a clean start
           float ahead = smoothstep(0.0, 0.004, 1.0 - behind);
-          gl_FragColor = vec4(color, (opacity + glow) * ahead * fade);
+          gl_FragColor = vec4(color, (opacity + glow) * ahead * fade * shown);
         }
       `,
       transparent: true,
@@ -63,8 +65,18 @@ export function createOrbitLines(scene, planets, date) {
     lines.set(planet.data.id, { line, material, base: 0.006 });
   }
 
+  let shown = 1;
+
   return {
     lines,
+    // Fade all lines in or out (they're hidden in close-ups)
+    setShown(target, delta) {
+      shown += (target - shown) * Math.min(1, delta * 3);
+      for (const entry of lines.values()) {
+        entry.material.uniforms.shown.value = shown;
+        entry.line.visible = shown > 0.01;
+      }
+    },
     // progress: where each planet is along its orbit (0..1)
     setProgress(id, value) {
       lines.get(id).material.uniforms.head.value = value;

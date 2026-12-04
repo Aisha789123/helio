@@ -63,8 +63,9 @@ function select(id) {
   if (rig.focus === planet) return;
   if (intro.running) intro.skip();
   if (birthday.isOpen) birthday.close();
-  rig.flyTo(planet);
+  // open the panel first, so we know how much of the screen is left for the planet
   panel.open(planet.data);
+  rig.flyTo(planet, planets.list, freeSpace(panel.panel));
   planetBar.setActive(id);
   labels.setVisible(false);
   orbitLines.highlight(id);
@@ -115,6 +116,12 @@ function backToToday() {
     clock.setSpeed(DEFAULT_SPEED);
     clock.setPlaying(true);
   });
+}
+
+// Share of the screen a panel leaves free, as fractions of width and height
+function freeSpace(element) {
+  if (smallScreen.matches) return { width: 1, height: 1 - element.offsetHeight / window.innerHeight };
+  return { width: 1 - element.offsetWidth / window.innerWidth, height: 1 };
 }
 
 // Keep the planet in the visible part of the screen when a panel is open
@@ -226,6 +233,10 @@ function frame() {
     rig.updateView(delta);
   } else {
     rig.update(delta);
+    // close-ups stay clean: no orbit lines, and the belt only near Mars and Jupiter
+    const focusId = rig.focus?.data.id;
+    orbitLines.setShown(focusId ? 0 : 1, delta);
+    belt.fadeTo(!focusId || focusId === 'mars' || focusId === 'jupiter' ? 1 : 0, delta);
   }
   world.sky.group.position.copy(world.camera.position);
   // with reduced motion the sun and stars move much more slowly

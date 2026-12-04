@@ -62,9 +62,16 @@ export function createAsteroidBelt(scene, { count = 8000 } = {}) {
 
   scene.add(group);
 
+  let opacity = 1;
+
   return {
     group,
+    // ease towards a target opacity, used to hide the belt in most close-ups
+    fadeTo(target, delta) {
+      this.setOpacity(opacity + (target - opacity) * Math.min(1, delta * 3));
+    },
     setOpacity(value) {
+      opacity = value;
       material.opacity = value;
       dust.material.opacity = value * 0.55;
       group.visible = value > 0.001;

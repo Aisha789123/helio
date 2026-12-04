@@ -92,13 +92,53 @@ export function createCameraRig(camera, domElement, { reducedMotion = false } = 
   // Shifts the picture so the planet isn't hidden behind the info panel
   const viewShift = { x: 0, y: 0, targetX: 0, targetY: 0 };
 
-  // Camera spot near a planet: a bit towards the sun and above, so it looks lit
-  function closeUpOffset(planet) {
-    const toSun = planet.group.position.clone().negate().normalize();
-    const side = new THREE.Vector3(0, 1, 0).cross(toSun).normalize();
-    // fit the planet (and its rings) comfortably, whatever the screen shape
-    const distance = Math.max(planet.radius * 4.2, overviewDistance(camera, planet.radius * (planet.ring ? 3.4 : 2.4)));
-    return toSun.multiplyScalar(0.55).add(side.multiplyScalar(0.8)).add(new THREE.Vector3(0, 0.32, 0)).normalize().multiplyScalar(distance);
+  // Camera spot near a planet, on its sunlit side, picked so that no other
+  // planet (or the sun) sits right behind it.
+  // `space` is the share of the screen not covered by a panel: { width, height } from 0 to 1.
+  function closeUpOffset(planet, others, space) {
+    const position = planet.group.position;
+    const toSun = position.clone().negate().normalize();
+
+    const vHalf = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
+    const fitV = vHalf * space.height;
+    const fitH = vHalf * camera.aspect * space.width;
+    // the planet (with rings) fills about two thirds of the free area
+    const extent = (planet.radius * (planet.ring ? 2.35 : 1.05)) / 0.66;
+    const distance = Math.max(planet.radius * 3, extent / Math.min(fitV, fitH));
+
+    // Try a ring of spots around the sunlit side and keep the one with the
+    // clearest background. Bigger planets count as bigger obstacles.
+    // half the angle across the screen's diagonal: anything inside it is in the picture
+    const inView = Math.atan(vHalf * Math.sqrt(1 + camera.aspect * camera.aspect));
+    let best = null;
+    const up = new THREE.Vector3(0, 1, 0);
+    const pole = up.clone().applyQuaternion(planet.tilt.quaternion);
+    for (let angle = -100; angle <= 100; angle += 20) {
+      for (const height of [0.18, 0.42, 0.75]) {
+        const offset = toSun.clone()
+          .applyAxisAngle(up, THREE.MathUtils.degToRad(angle))
+          .add(new THREE.Vector3(0, height, 0))
+          .normalize()
+          .multiplyScalar(distance);
+        const eye = position.clone().add(offset);
+        const look = position.clone().sub(eye).normalize();
+
+        let clearance = look.angleTo(eye.clone().negate().normalize()) - 0.35; // keep the sun's glare out
+        for (const other of others) {
+          if (other === planet) continue;
+          const dir = other.group.position.clone().sub(eye);
+          const reach = Math.atan((other.radius * (other.ring ? 2.3 : 1)) / dir.length());
+          if (dir.dot(look) > 0) clearance = Math.min(clearance, look.angleTo(dir.normalize()) - reach);
+        }
+        // a small preference for seeing more of the day side,
+        // and for seeing rings nicely open: not edge-on, not from straight above
+        let score = clearance - Math.abs(angle) * 0.002;
+        if (clearance < inView) score -= (inView - clearance) * 3;
+        if (planet.ring) score -= Math.abs(Math.abs(look.dot(pole)) - 0.42) * 1.2; // about 25 degrees open
+        if (!best || score > best.score) best = { offset, score };
+      }
+    }
+    return best.offset;
   }
 
   function startFlight(getGoal, duration, done) {
@@ -113,22 +153,25 @@ export function createCameraRig(camera, domElement, { reducedMotion = false } = 
     controls.enabled = false;
   }
 
-  function flyTo(planet, duration = 2.2) {
+  function flyTo(planet, others, space = { width: 1, height: 1 }) {
     focus = planet;
-    const offset = closeUpOffset(planet);
+    const offset = closeUpOffset(planet, others, space);
+    // longer trips take a little longer
+    const duration = THREE.MathUtils.clamp(1.6 + camera.position.distanceTo(planet.group.position) / 220, 1.8, 3.2);
     startFlight(
       () => ({ target: planet.group.position, camera: planet.group.position.clone().add(offset) }),
       duration,
       () => {
         lastFocusPosition.copy(planet.group.position);
         controls.minDistance = planet.radius * (planet.ring ? 2.6 : 1.6);
+        idleTime = 0;
         controls.maxDistance = 220;
       }
     );
     lastFocusPosition.copy(planet.group.position);
   }
 
-  function flyHome(duration = 2) {
+  function flyHome(duration = 2.4) {
     focus = null;
     const home = overviewPosition(camera);
     startFlight(() => ({ target: new THREE.Vector3(), camera: home }), duration, () => {
@@ -143,10 +186,8 @@ export function createCameraRig(camera, domElement, { reducedMotion = false } = 
       const t = Math.min(flight.elapsed / flight.duration, 1);
       const k = easeInOut(t);
       const goal = flight.getGoal();
-      camera.position.lerpVectors(flight.fromCamera, goal.camera, k);
+      moveAlongArc(flight.fromCamera, goal.camera, k, camera.position);
       controls.target.lerpVectors(flight.fromTarget, goal.target, k);
-      // lift the path a little in the middle so it feels like a curve, not a slide
-      camera.position.y += Math.sin(Math.PI * t) * flight.fromCamera.distanceTo(goal.camera) * 0.08;
       if (t === 1) {
         const done = flight.done;
         flight = null;
@@ -165,6 +206,24 @@ export function createCameraRig(camera, domElement, { reducedMotion = false } = 
     controls.autoRotate = !reducedMotion && !flight && idleTime > IDLE_SECONDS;
     controls.update(delta);
     applyViewShift(delta);
+  }
+
+  // Moves the camera on a curve around the sun instead of a straight line,
+  // so it never cuts through the sun, and rises a little above the planets
+  // halfway so it doesn't brush past them either.
+  const fromSpherical = new THREE.Spherical();
+  const toSpherical = new THREE.Spherical();
+  const arc = new THREE.Spherical();
+  function moveAlongArc(from, to, k, out) {
+    fromSpherical.setFromVector3(from);
+    toSpherical.setFromVector3(to);
+    let turn = toSpherical.theta - fromSpherical.theta;
+    turn = Math.atan2(Math.sin(turn), Math.cos(turn)); // shortest way round
+    const lift = Math.sin(Math.PI * k) * (0.12 + Math.abs(turn) * 0.12);
+    arc.radius = THREE.MathUtils.lerp(fromSpherical.radius, toSpherical.radius, k);
+    arc.theta = fromSpherical.theta + turn * k;
+    arc.phi = Math.max(0.15, THREE.MathUtils.lerp(fromSpherical.phi, toSpherical.phi, k) - lift);
+    return out.setFromSpherical(arc);
   }
 
   function applyViewShift(delta) {
