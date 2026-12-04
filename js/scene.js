@@ -52,7 +52,7 @@ function createSky() {
     new THREE.MeshBasicMaterial({
       map: loadTexture('2k_stars_milky_way.jpg', { base: '#05060c', accent: '#1a1c2a', noise: 0.6 }),
       side: THREE.BackSide,
-      color: new THREE.Color(0.42, 0.42, 0.46),
+      color: new THREE.Color(0.55, 0.55, 0.6),
       depthWrite: false,
     })
   );

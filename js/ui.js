@@ -12,7 +12,7 @@ export function formatDate(date) {
 
 // ---------- time controls ----------
 
-export function initTimeControls(clock) {
+export function initTimeControls(clock, { onToday }) {
   const playButton = $('#play-button');
   const speedInput = $('#speed-input');
   const speedLabel = $('#speed-label');
@@ -36,7 +36,7 @@ export function initTimeControls(clock) {
 
   playButton.addEventListener('click', () => clock.setPlaying(!clock.playing));
   speedInput.addEventListener('input', () => clock.setSpeed(Number(speedInput.value)));
-  todayButton.addEventListener('click', () => clock.goTo(new Date(), 1.6));
+  todayButton.addEventListener('click', onToday);
   clock.onChange(syncControls);
   syncControls();
 

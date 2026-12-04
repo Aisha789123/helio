@@ -43,7 +43,12 @@ overviewPosition(world.camera, world.camera.position);
 
 // ---------- selecting planets ----------
 
-const updateDate = initTimeControls(clock);
+const updateDate = initTimeControls(clock, {
+  onToday: () => {
+    if (birthday.isOpen) backToToday();
+    else clock.goTo(new Date(), reducedMotion ? 0.4 : 1.6);
+  },
+});
 const planetBar = initPlanetBar(planetData, select);
 const labels = initLabels(planets.list, select);
 const panel = initPanel(planetData, { onClose: deselect, onNavigate: select });
@@ -62,8 +67,15 @@ function select(id) {
   updateViewShift();
 }
 
+// When a panel closes while focus is inside it, put focus back somewhere sensible
+function restoreFocus(container, fallback) {
+  if (container.contains(document.activeElement)) fallback.focus({ preventScroll: true });
+}
+
 function deselect() {
   if (!rig.focus) return;
+  const active = document.querySelector('#planet-bar [aria-current="true"]');
+  if (active) restoreFocus(panel.panel, active);
   rig.flyHome();
   panel.close();
   planetBar.setActive(null);
@@ -91,6 +103,7 @@ function showBirthday(birth) {
 }
 
 function backToToday() {
+  restoreFocus(birthday.panel, document.querySelector('#birthday-button'));
   birthday.close();
   updateViewShift();
   clock.goTo(new Date(), reducedMotion ? 0.6 : 2.6, () => {
@@ -210,7 +223,8 @@ function frame() {
     rig.update(delta);
   }
   world.sky.group.position.copy(world.camera.position);
-  world.update(elapsed);
+  // with reduced motion the sun and stars move much more slowly
+  world.update(reducedMotion ? elapsed * 0.25 : elapsed);
   labels.update(world.camera, world.sun.radius);
   world.renderer.render(world.scene, world.camera);
 }
@@ -234,4 +248,3 @@ document.addEventListener('visibilitychange', () => {
 updateViewShift();
 frame();
 
-window.__helio = { world, rig, planets, clock, THREE, select };

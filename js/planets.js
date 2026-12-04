@@ -29,6 +29,7 @@ export function createPlanets(scene) {
   scene.add(moon.group);
 
   const moonOffset = new THREE.Vector3();
+  let cloudDrift = 0;
 
   // Put everything where it belongs on `date`.
   // rate = simulated seconds per real second, delta = real seconds since last frame.
@@ -43,8 +44,9 @@ export function createPlanets(scene) {
       spinPlanet(planet, angle, spinRate, delta);
     }
 
-    // clouds drift a little on their own
-    earth.clouds.rotation.y = earth.spin + date.getTime() / 4e8;
+    // clouds drift slowly on their own, in real time so fast-forward doesn't blur them
+    cloudDrift += delta * 0.004;
+    earth.clouds.rotation.y = earth.spin + cloudDrift;
 
     moonDirection(date, moonOffset).multiplyScalar(MOON_DISTANCE);
     moon.group.position.copy(earth.group.position).add(moonOffset);
