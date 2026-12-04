@@ -8,18 +8,18 @@ const clamp01 = (t) => Math.min(Math.max(t, 0), 1);
 // progress of a step that starts at `start` and lasts `length` seconds
 const step = (time, start, length) => clamp01((time - start) / length);
 
-// Timeline, in seconds
-const CAMERA_END = 6.2;
-const SUN_START = 0.6;
-const PLANETS_START = 2.4;
-const PLANET_GAP = 0.3;
-const TITLE_IN = 5.4;
-const TITLE_OUT = 8.6;
-const END = 9.2;
+// Timeline, in seconds. The whole thing is under five seconds.
+const CAMERA_END = 4.6;
+const SUN_START = 0.2;
+const SUN_LENGTH = 1.6;
+const PLANETS_START = 1.3;
+const PLANET_GAP = 0.22;
+const PLANET_LENGTH = 0.9;
+const UI_IN = 3.7;
+const END = 4.7;
 
 export function createIntro({ world, rig, planets, orbitLines, belt, onDone }) {
   const camera = world.camera;
-  const title = document.querySelector('#intro-title');
   const skipButton = document.querySelector('#skip-button');
 
   let time = 0;
@@ -27,7 +27,7 @@ export function createIntro({ world, rig, planets, orbitLines, belt, onDone }) {
 
   // camera path: start far out and low, swing round to the overview
   const end = new THREE.Spherical().setFromVector3(overviewPosition(camera));
-  const start = new THREE.Spherical(end.radius * 5.5, THREE.MathUtils.degToRad(84), end.theta + 1.5);
+  const start = new THREE.Spherical(end.radius * 4, THREE.MathUtils.degToRad(82), end.theta + 1.5);
   const current = new THREE.Spherical();
 
   function setScene(t) {
@@ -38,23 +38,22 @@ export function createIntro({ world, rig, planets, orbitLines, belt, onDone }) {
     camera.position.setFromSpherical(current);
     camera.lookAt(0, 0, 0);
 
-    world.sun.setGlow(easeOut(step(t, SUN_START, 2.2)));
+    world.sun.setGlow(easeOut(step(t, SUN_START, SUN_LENGTH)));
 
     planets.list.forEach((planet, i) => {
-      const p = step(t, PLANETS_START + i * PLANET_GAP, 1.1);
+      const p = step(t, PLANETS_START + i * PLANET_GAP, PLANET_LENGTH);
       planet.group.scale.setScalar(Math.max(easeOutBack(p), 0.0001));
       orbitLines.setFade(planet.data.id, easeOut(p));
       if (planet === planets.earth) planets.moon.group.scale.setScalar(Math.max(easeOut(p), 0.0001));
     });
 
-    const beltIn = easeOut(step(t, PLANETS_START + 1.2, 2.2));
+    const beltIn = easeOut(step(t, PLANETS_START + 0.8, 1.8));
     belt.setOpacity(beltIn);
   }
 
   function finish() {
     running = false;
     setScene(END);
-    title.classList.remove('is-visible');
     skipButton.hidden = true;
     document.body.classList.remove('is-intro');
     rig.controls.target.set(0, 0, 0);
@@ -63,7 +62,6 @@ export function createIntro({ world, rig, planets, orbitLines, belt, onDone }) {
 
   skipButton.addEventListener('click', () => {
     if (!running) return;
-    // jump the camera straight to the end and fade the title quickly
     finish();
   });
 
@@ -83,11 +81,8 @@ export function createIntro({ world, rig, planets, orbitLines, belt, onDone }) {
       if (!running) return;
       time += delta;
       setScene(time);
-      if (time > TITLE_IN && time < TITLE_OUT) title.classList.add('is-visible');
-      if (time >= TITLE_OUT) {
-        title.classList.remove('is-visible');
-        document.body.classList.remove('is-intro');
-      }
+      // bring the interface in while the last planets settle
+      if (time >= UI_IN) document.body.classList.remove('is-intro');
       if (time >= END) finish();
     },
   };

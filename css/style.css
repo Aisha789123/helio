@@ -742,48 +742,6 @@ button {
 
 /* ---------- intro ---------- */
 
-.intro-title {
-  position: fixed;
-  inset: 0;
-  z-index: 15;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 1.4s ease;
-}
-
-.intro-title.is-visible {
-  opacity: 1;
-}
-
-.intro-title h1 {
-  margin: 0;
-  font-family: var(--serif);
-  font-weight: 400;
-  font-size: clamp(88px, 16vw, 184px);
-  line-height: 0.9;
-  letter-spacing: -0.02em;
-  text-shadow: 0 0 40px rgba(11, 14, 26, 0.9);
-  transform: translateY(10px);
-  transition: transform 2.4s var(--ease-out);
-}
-
-.intro-title p {
-  margin: 14px 0 0;
-  font-size: 15px;
-  letter-spacing: 0.04em;
-  color: var(--text-dim);
-  text-shadow: 0 0 20px rgba(11, 14, 26, 0.9);
-}
-
-.intro-title.is-visible h1 {
-  transform: none;
-}
-
 .skip-button {
   position: fixed;
   right: var(--gutter);
