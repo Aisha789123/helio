@@ -38,7 +38,7 @@ const clock = createSimClock({ speedIndex: DEFAULT_SPEED });
 
 const planets = createPlanets(world.scene);
 const orbitLines = createOrbitLines(world.scene, planets.list, clock.date);
-const belt = createAsteroidBelt(world.scene, { count: smallScreen.matches ? 1800 : 3600 });
+const belt = createAsteroidBelt(world.scene, { count: smallScreen.matches ? 4500 : 9000 });
 
 planets.update(clock.date, 0, 0);
 fitOverview(world.camera, planets.list);
