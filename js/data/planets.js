@@ -3,12 +3,17 @@
 // "Keplerian Elements for Approximate Positions of the Major Planets"
 // by E.M. Standish (JPL), Table 1, valid 1800 AD to 2050 AD.
 //
+// pole: direction of the north pole as [right ascension, declination] in degrees
+// (IAU WGCCRE 2015). Used to point each planet's axis the right way.
+// rotationHours is negative for planets that spin backwards.
+//
 // elements: [a (AU), e, I (deg), L (deg), long. perihelion (deg), long. asc. node (deg)]
 // rates:    the same values per Julian century
 
 export const planets = [
   {
     id: 'mercury',
+    pole: [281.0103, 61.4155],
     name: 'Mercury',
     tagline: 'The smallest planet, and the closest to the Sun.',
     color: '#A39A92',
@@ -27,6 +32,7 @@ export const planets = [
   },
   {
     id: 'venus',
+    pole: [272.76, 67.16],
     name: 'Venus',
     tagline: 'The hottest planet, hidden under thick clouds.',
     color: '#E6C48F',
@@ -34,7 +40,7 @@ export const planets = [
     diameterKm: 12104,
     distanceMillionKm: 108.2,
     dayHours: 2802.0,
-    rotationHours: 5832.5,
+    rotationHours: -5832.5,
     yearDays: 224.7,
     moons: 0,
     meanTempC: 464,
@@ -45,6 +51,7 @@ export const planets = [
   },
   {
     id: 'earth',
+    pole: [0, 90],
     name: 'Earth',
     tagline: 'Home. The only world we know of with life.',
     color: '#6B9BD1',
@@ -64,6 +71,7 @@ export const planets = [
   },
   {
     id: 'mars',
+    pole: [317.269, 54.433],
     name: 'Mars',
     tagline: 'A cold, dusty desert with two small moons.',
     color: '#C9663F',
@@ -82,6 +90,7 @@ export const planets = [
   },
   {
     id: 'jupiter',
+    pole: [268.057, 64.495],
     name: 'Jupiter',
     tagline: 'The largest planet, a giant of hydrogen and helium.',
     color: '#D4AE88',
@@ -100,6 +109,7 @@ export const planets = [
   },
   {
     id: 'saturn',
+    pole: [40.589, 83.537],
     name: 'Saturn',
     tagline: 'A gas giant with the brightest rings of all.',
     color: '#E3CF9C',
@@ -118,6 +128,7 @@ export const planets = [
   },
   {
     id: 'uranus',
+    pole: [257.311, -15.175],
     name: 'Uranus',
     tagline: 'An ice giant that rolls around the Sun on its side.',
     color: '#A3D8DE',
@@ -125,7 +136,7 @@ export const planets = [
     diameterKm: 51118,
     distanceMillionKm: 2867.0,
     dayHours: 17.2,
-    rotationHours: 17.2,
+    rotationHours: -17.2,
     yearDays: 30589,
     moons: 28,
     meanTempC: -195,
@@ -136,6 +147,7 @@ export const planets = [
   },
   {
     id: 'neptune',
+    pole: [299.36, 43.46],
     name: 'Neptune',
     tagline: 'The farthest planet: dark, cold and very windy.',
     color: '#5B7BDB',
