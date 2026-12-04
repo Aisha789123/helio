@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { SPEEDS } from './time.js';
 
 const $ = (selector) => document.querySelector(selector);
@@ -62,5 +63,148 @@ export function initTimeControls(clock) {
       todayButton.classList.toggle('is-away', !sameDay);
       lastStatus = state;
     }
+  };
+}
+
+// ---------- number formatting for the info panel ----------
+
+const number = (value, digits = 0) =>
+  value.toLocaleString('en-GB', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+
+export const format = {
+  diameter: (km) => `${number(km)} km`,
+  distance: (millionKm) =>
+    millionKm < 1000 ? `${number(millionKm, 1)} million km` : `${number(millionKm / 1000, 2)} billion km`,
+  day: (hours) => (hours < 100 ? `${number(hours, 1)} hours` : `${number(Math.round(hours / 24))} Earth days`),
+  year: (days) => (days < 1000 ? `${number(days, days % 1 ? 1 : 0)} days` : `${number(days / 365.25, 1)} years`),
+  temperature: (celsius) => `${celsius < 0 ? '−' : ''}${Math.abs(celsius)} °C`,
+};
+
+// ---------- planet bar ----------
+
+export function initPlanetBar(planets, onSelect) {
+  const bar = $('#planet-bar');
+  const buttons = new Map();
+
+  for (const planet of planets) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.innerHTML = `<span class="dot" aria-hidden="true"></span>${planet.name}`;
+    button.style.setProperty('--dot', planet.color);
+    button.addEventListener('click', () => onSelect(planet.id));
+    bar.append(button);
+    buttons.set(planet.id, button);
+  }
+
+  return {
+    setActive(id) {
+      for (const [key, button] of buttons) {
+        button.setAttribute('aria-current', key === id ? 'true' : 'false');
+        if (key === id) button.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
+      }
+    },
+  };
+}
+
+// ---------- info panel ----------
+
+export function initPanel(planets, { onClose, onNavigate }) {
+  const panel = $('#planet-panel');
+  const prev = $('#panel-prev');
+  const next = $('#panel-next');
+  let current = null;
+
+  $('#panel-close').addEventListener('click', onClose);
+  prev.addEventListener('click', () => onNavigate(planets[planets.indexOf(current) - 1].id));
+  next.addEventListener('click', () => onNavigate(planets[planets.indexOf(current) + 1].id));
+
+  function fill(planet) {
+    const index = planets.indexOf(planet);
+    $('#panel-order').textContent = `Planet ${index + 1} of 8 from the Sun`;
+    $('#panel-name').textContent = planet.name;
+    $('#panel-tagline').textContent = planet.tagline;
+    $('#stat-diameter').textContent = format.diameter(planet.diameterKm);
+    $('#stat-distance').textContent = format.distance(planet.distanceMillionKm);
+    $('#stat-day').textContent = format.day(planet.dayHours);
+    $('#stat-year').textContent = format.year(planet.yearDays);
+    $('#stat-moons').textContent = planet.moons;
+    $('#stat-temp').textContent = format.temperature(planet.meanTempC);
+    $('#panel-fact').textContent = planet.fact;
+
+    const before = planets[index - 1];
+    const after = planets[index + 1];
+    prev.hidden = !before;
+    next.hidden = !after;
+    if (before) prev.textContent = `← ${before.name}`;
+    if (after) next.textContent = `${after.name} →`;
+  }
+
+  return {
+    panel,
+    get isOpen() {
+      return current !== null;
+    },
+    open(planet) {
+      current = planet;
+      fill(planet);
+      panel.scrollTop = 0;
+      panel.querySelector('.panel-inner').scrollTop = 0;
+      panel.removeAttribute('inert');
+      panel.setAttribute('aria-hidden', 'false');
+      panel.classList.add('is-open');
+    },
+    close() {
+      current = null;
+      panel.setAttribute('inert', '');
+      panel.setAttribute('aria-hidden', 'true');
+      panel.classList.remove('is-open');
+    },
+  };
+}
+
+// ---------- labels next to the planets ----------
+
+export function initLabels(planets, onSelect) {
+  const layer = $('#labels');
+  const labels = planets.map((planet) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'planet-label';
+    button.textContent = planet.data.name;
+    button.tabIndex = -1; // the planet bar already covers keyboard users
+    button.addEventListener('click', () => onSelect(planet.data.id));
+    layer.append(button);
+    return { planet, button };
+  });
+  // larger planets first, so they keep their spot when labels crowd together
+  labels.sort((a, b) => b.planet.radius - a.planet.radius);
+
+  const v = new THREE.Vector3();
+  const placed = [];
+
+  return {
+    setVisible(visible) {
+      layer.classList.toggle('is-hidden', !visible);
+    },
+    update(camera) {
+      const width = window.innerWidth;
+      const height = window.innerHeight;
+      placed.length = 0;
+      for (const { planet, button } of labels) {
+        v.copy(planet.group.position).project(camera);
+        if (v.z > 1) {
+          button.style.visibility = 'hidden';
+          continue;
+        }
+        let x = (v.x * 0.5 + 0.5) * width + 6;
+        let y = (-v.y * 0.5 + 0.5) * height - 17;
+        for (const other of placed) {
+          if (Math.abs(other.y - y) < 16 && Math.abs(other.x - x) < 70) y = other.y + 16;
+        }
+        placed.push({ x, y });
+        button.style.visibility = 'visible';
+        button.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
+      }
+    },
   };
 }

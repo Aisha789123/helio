@@ -152,7 +152,7 @@ function createEarthMaterial() {
         // a little sun glint on the oceans (they are the blue, dark parts)
         float water = smoothstep(0.05, 0.0, day.r - day.b * 0.6);
         vec3 halfway = normalize(toSun + toCamera);
-        float glint = pow(max(dot(n, halfway), 0.0), 40.0) * water * 0.35;
+        float glint = pow(max(dot(n, halfway), 0.0), 70.0) * water * 0.18;
 
         vec3 color = day * max(light, 0.0) * 1.05 + glint * max(light, 0.0);
         float dark = 1.0 - smoothstep(-0.12, 0.18, light);
@@ -187,7 +187,7 @@ function addEarthLayers(planet) {
 
   // Thin blue rim, brighter on the day side
   const atmosphere = new THREE.Mesh(
-    new THREE.SphereGeometry(r * 1.06, 48, 24),
+    new THREE.SphereGeometry(r * 1.03, 48, 24),
     new THREE.ShaderMaterial({
       vertexShader: /* glsl */ `
         varying vec3 vNormal;
@@ -206,9 +206,9 @@ function addEarthLayers(planet) {
           vec3 n = normalize(vNormal);
           vec3 toCamera = normalize(cameraPosition - vWorldPos);
           vec3 toSun = normalize(-vWorldPos);
-          float rim = pow(1.0 - abs(dot(n, toCamera)), 2.5);
+          float rim = pow(1.0 - abs(dot(n, toCamera)), 3.5);
           float lit = smoothstep(-0.35, 0.5, dot(n, toSun));
-          gl_FragColor = vec4(vec3(0.38, 0.64, 1.0) * rim * lit * 1.4, 1.0);
+          gl_FragColor = vec4(vec3(0.38, 0.64, 1.0) * rim * lit * 1.1, 1.0);
         }
       `,
       blending: THREE.AdditiveBlending,
