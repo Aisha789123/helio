@@ -74,10 +74,11 @@ export function orbitPath(planet, date, segments = 256) {
   return points;
 }
 
-// Distances are squashed so Neptune and Mercury both fit on one screen.
-// The order and the direction of every planet stay true; only the scale is bent.
+// Distances are squashed on a log scale so Neptune and Mercury both fit on
+// one screen without the inner planets crowding the sun. The order and the
+// direction of every planet stay true; only the scale is bent.
 export function sceneDistance(au) {
-  return 14 + 26 * Math.pow(au, 0.55);
+  return 14 + 36 * Math.log(1 + au);
 }
 
 // Ecliptic (x, y, z) in AU -> scene vector. The scene uses y as "up" (ecliptic north).

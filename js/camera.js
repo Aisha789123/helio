@@ -11,11 +11,59 @@ export function overviewDistance(camera, radius) {
   return radius / Math.tan(Math.min(vFov, hFov) / 2);
 }
 
+// Narrow screens get a wider lens so more of the system fits across
+export function fovFor(aspect) {
+  return aspect < 1 ? 56 : 40;
+}
+
+// The overview camera is placed per date: we try a ring of viewing angles and
+// keep the one that gets closest while every planet stays on screen.
+const overview = { turn: 0.35, distance: 300 };
+
+export function fitOverview(camera, planets) {
+  const portrait = camera.aspect < 1;
+  const elevation = THREE.MathUtils.degToRad(portrait ? 40 : 21);
+  // the part of the screen planets may use, in -1..1 screen units (leaves room for the UI)
+  const box = portrait ? { x: 0.86, top: 0.72, bottom: -0.5 } : { x: 0.9, top: 0.78, bottom: -0.78 };
+
+  const test = camera.clone();
+  test.clearViewOffset();
+  const point = new THREE.Vector3();
+
+  const fits = (turn, distance) => {
+    test.position.setFromSphericalCoords(distance, Math.PI / 2 - elevation, turn);
+    test.lookAt(0, 0, 0);
+    test.updateMatrixWorld();
+    for (const planet of planets) {
+      point.copy(planet.group.position).project(test);
+      const margin = 0.04;
+      if (Math.abs(point.x) > box.x - margin || point.y > box.top - margin || point.y < box.bottom + margin) return false;
+    }
+    return true;
+  };
+
+  let best = null;
+  for (let i = 0; i < 48; i++) {
+    const turn = (i / 48) * Math.PI * 2;
+    // binary search for the closest distance that still fits
+    let near = 60;
+    let far = 1200;
+    if (!fits(turn, far)) continue;
+    for (let k = 0; k < 18; k++) {
+      const middle = (near + far) / 2;
+      if (fits(turn, middle)) far = middle;
+      else near = middle;
+    }
+    if (!best || far < best.distance) best = { turn, distance: far };
+  }
+  if (best) Object.assign(overview, best, { elevation });
+  else overview.elevation = elevation;
+}
+
 // Where the camera sits when looking at the whole system
 export function overviewPosition(camera, target = new THREE.Vector3()) {
-  const portrait = camera.aspect < 1;
-  const distance = overviewDistance(camera, portrait ? 66 : 118);
-  return target.set(distance * 0.12, distance * 0.42, distance * 0.9);
+  const elevation = overview.elevation ?? THREE.MathUtils.degToRad(21);
+  return target.setFromSphericalCoords(overview.distance, Math.PI / 2 - elevation, overview.turn);
 }
 
 export function createCameraRig(camera, domElement, { reducedMotion = false } = {}) {
@@ -25,8 +73,17 @@ export function createCameraRig(camera, domElement, { reducedMotion = false } = 
   controls.rotateSpeed = 0.55;
   controls.zoomSpeed = 0.8;
   controls.enablePan = false;
-  controls.minDistance = 14;
-  controls.maxDistance = 1400;
+  controls.minDistance = 20;
+  controls.maxDistance = 900;
+  controls.autoRotateSpeed = 0.12;
+
+  // Slow drift when nobody is touching the controls
+  const IDLE_SECONDS = 6;
+  let idleTime = 0;
+  controls.addEventListener('start', () => {
+    idleTime = 0;
+    controls.autoRotate = false;
+  });
 
   let focus = null; // the planet we follow, or null for the overview
   let flight = null;
@@ -75,8 +132,8 @@ export function createCameraRig(camera, domElement, { reducedMotion = false } = 
     focus = null;
     const home = overviewPosition(camera);
     startFlight(() => ({ target: new THREE.Vector3(), camera: home }), duration, () => {
-      controls.minDistance = 14;
-      controls.maxDistance = 1400;
+      controls.minDistance = 20;
+      controls.maxDistance = 900;
     });
   }
 
@@ -104,7 +161,9 @@ export function createCameraRig(camera, domElement, { reducedMotion = false } = 
       lastFocusPosition.copy(focus.group.position);
     }
 
-    controls.update();
+    idleTime += delta;
+    controls.autoRotate = !reducedMotion && !flight && idleTime > IDLE_SECONDS;
+    controls.update(delta);
     applyViewShift(delta);
   }
 

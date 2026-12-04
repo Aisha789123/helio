@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { loadTexture, makeGlowTexture } from './textures.js';
 import { sceneRadius } from './data/planets.js';
+import { fovFor } from './camera.js';
 
 export function createScene(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -13,7 +14,8 @@ export function createScene(canvas) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#05060c');
 
-  const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.05, 8000);
+  const aspect = window.innerWidth / window.innerHeight;
+  const camera = new THREE.PerspectiveCamera(fovFor(aspect), aspect, 0.05, 8000);
   camera.position.set(0, 120, 260);
 
   // All light comes from the sun. A tiny bit of ambient keeps the night side from being pure black.
@@ -32,6 +34,7 @@ export function createScene(canvas) {
     const height = window.innerHeight;
     renderer.setSize(width, height);
     camera.aspect = width / height;
+    camera.fov = fovFor(camera.aspect);
     camera.updateProjectionMatrix();
   }
 

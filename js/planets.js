@@ -6,7 +6,7 @@ import { heliocentricPosition, toScene, earthRotation, planetRotation, moonDirec
 const DEG = Math.PI / 180;
 const OBLIQUITY_J2000 = 23.4393 * DEG;
 const MAX_SPIN = Math.PI * 0.6; // radians per second, so fast-forward doesn't strobe
-const MOON_DISTANCE = 2.6;
+const MOON_DISTANCE = 3.8;
 
 // Rough colours for generated textures, only used if an image fails to load
 const fallbackLook = {

@@ -26,8 +26,8 @@ export function createOrbitLines(scene, planets, date) {
       uniforms: {
         color: { value: new THREE.Color('#F4EDE1') },
         head: { value: 0 },
-        opacity: { value: 0.16 },
-        trail: { value: 0.5 },
+        opacity: { value: 0.035 },
+        trail: { value: 0.6 },
         fade: { value: 1 },
       },
       vertexShader: /* glsl */ `
@@ -47,7 +47,8 @@ export function createOrbitLines(scene, planets, date) {
         varying float vProgress;
         void main() {
           float behind = fract(head - vProgress);
-          float glow = pow(1.0 - behind, 10.0) * trail;
+          // bright right behind the planet, fading out over roughly a third of the orbit
+          float glow = pow(1.0 - behind, 5.0) * trail;
           // cut the line right in front of the planet so the trail has a clean start
           float ahead = smoothstep(0.0, 0.004, 1.0 - behind);
           gl_FragColor = vec4(color, (opacity + glow) * ahead * fade);
@@ -59,7 +60,7 @@ export function createOrbitLines(scene, planets, date) {
 
     const line = new THREE.Line(geometry, material);
     scene.add(line);
-    lines.set(planet.data.id, { line, material, base: 0.16 });
+    lines.set(planet.data.id, { line, material, base: 0.035 });
   }
 
   return {
@@ -74,7 +75,7 @@ export function createOrbitLines(scene, planets, date) {
     // Brighten one orbit and dim the rest, or reset with null
     highlight(id) {
       for (const [key, entry] of lines) {
-        const target = id === null ? entry.base : key === id ? 0.34 : 0.07;
+        const target = id === null ? entry.base : key === id ? 0.08 : 0.02;
         entry.material.uniforms.opacity.value = target;
       }
     },

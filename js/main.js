@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { createScene } from './scene.js';
-import { createCameraRig, overviewPosition } from './camera.js';
+import { createCameraRig, overviewPosition, fitOverview } from './camera.js';
 import { createPlanets } from './planets.js';
 import { createOrbitLines } from './orbit-lines.js';
 import { createAsteroidBelt } from './asteroids.js';
@@ -40,6 +40,8 @@ const planets = createPlanets(world.scene);
 const orbitLines = createOrbitLines(world.scene, planets.list, clock.date);
 const belt = createAsteroidBelt(world.scene, { count: smallScreen.matches ? 1800 : 3600 });
 
+planets.update(clock.date, 0, 0);
+fitOverview(world.camera, planets.list);
 overviewPosition(world.camera, world.camera.position);
 
 // ---------- selecting planets ----------
@@ -119,7 +121,7 @@ function backToToday() {
 // and keep the overview clear of the controls at the bottom on small screens.
 function updateViewShift() {
   const open = panel.isOpen ? panel.panel : birthday.isOpen ? birthday.panel : null;
-  if (!open) return rig.setViewShift(0, stackedLayout.matches ? 70 : 0);
+  if (!open) return rig.setViewShift(0, stackedLayout.matches && world.camera.aspect >= 1 ? 70 : 0);
   // offset sizes ignore the slide-in transform, so this works mid-animation
   if (smallScreen.matches) rig.setViewShift(0, open.offsetHeight / 2);
   else rig.setViewShift(open.offsetWidth / 2, 0);
@@ -234,6 +236,7 @@ function frame() {
 
 window.addEventListener('resize', () => {
   world.resize();
+  fitOverview(world.camera, planets.list);
   updateViewShift();
 });
 

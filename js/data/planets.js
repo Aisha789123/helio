@@ -176,13 +176,13 @@ export const moon = {
 // so these are hand-tuned to keep the order and rough proportions.
 export const sceneRadius = {
   sun: 7,
-  mercury: 0.55,
-  venus: 0.95,
-  earth: 1,
-  moon: 0.27,
-  mars: 0.68,
-  jupiter: 3.1,
-  saturn: 2.6,
-  uranus: 1.7,
-  neptune: 1.65,
+  mercury: 1.1,
+  venus: 1.8,
+  earth: 1.9,
+  moon: 0.5,
+  mars: 1.35,
+  jupiter: 5.2,
+  saturn: 4.4,
+  uranus: 2.9,
+  neptune: 2.8,
 };
