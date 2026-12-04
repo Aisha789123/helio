@@ -5,6 +5,7 @@ import { createPlanets } from './planets.js';
 import { createOrbitLines } from './orbit-lines.js';
 import { createAsteroidBelt } from './asteroids.js';
 import { createSimClock } from './time.js';
+import { initTimeControls } from './ui.js';
 
 const isSmallScreen = window.matchMedia('(max-width: 700px)').matches;
 
@@ -12,6 +13,8 @@ const canvas = document.querySelector('#scene');
 const world = createScene(canvas);
 const rig = createCameraRig(world.camera, canvas);
 const clock = createSimClock();
+
+const updateDate = initTimeControls(clock);
 
 const planets = createPlanets(world.scene);
 const orbitLines = createOrbitLines(world.scene, planets.list, clock.date);
@@ -35,6 +38,7 @@ function frame() {
   planets.update(date, clock.rate, delta);
   belt.update(date);
   for (const planet of planets.list) orbitLines.setProgress(planet.data.id, planet.progress);
+  updateDate(date);
 
   rig.update();
   world.sky.group.position.copy(world.camera.position);

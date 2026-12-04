@@ -27,6 +27,24 @@
     <span>Helio</span>
   </a>
 
+  <section class="time" aria-label="Time controls">
+    <p class="time-status" id="time-status">Today</p>
+    <p class="time-date">
+      <time id="date-text"></time>
+      <span class="time-clock" id="clock-text"></span>
+    </p>
+    <div class="time-controls">
+      <button class="icon-button" id="play-button" type="button" aria-label="Pause time">
+        <svg class="icon-pause" viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="3" width="2.4" height="10" rx="0.6"/><rect x="9.6" y="3" width="2.4" height="10" rx="0.6"/></svg>
+        <svg class="icon-play" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.2v9.6a.6.6 0 0 0 .9.5l7.4-4.8a.6.6 0 0 0 0-1L5.9 2.7a.6.6 0 0 0-.9.5z"/></svg>
+      </button>
+      <label class="visually-hidden" for="speed-input">Speed</label>
+      <input class="speed" id="speed-input" type="range" min="0" max="6" step="1" value="2">
+      <output class="speed-label" id="speed-label" for="speed-input"></output>
+      <button class="text-button" id="today-button" type="button">Today</button>
+    </div>
+  </section>
+
   <script type="importmap">
     {
       "imports": {
