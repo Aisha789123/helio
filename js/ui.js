@@ -169,6 +169,9 @@ export function initPanel(planets, { onClose, onNavigate }) {
 
 // ---------- labels next to the planets ----------
 
+const LABEL_PAD_X = 10; // matches the padding in .planet-label
+const LABEL_PAD_Y = 8;
+
 export function initLabels(planets, onSelect) {
   const layer = $('#labels');
   const labels = planets.map((planet) => {
@@ -179,15 +182,45 @@ export function initLabels(planets, onSelect) {
     button.tabIndex = -1; // the planet bar already covers keyboard users
     button.addEventListener('click', () => onSelect(planet.data.id));
     layer.append(button);
-    return { planet, button };
+    return { planet, button, width: 0, height: 0, shown: null };
   });
-  // larger planets first, so they keep their spot when labels crowd together
+  // larger planets get first pick of a spot when labels crowd together
   labels.sort((a, b) => b.planet.radius - a.planet.radius);
 
+  // sizes change once the web font loads
+  const measure = () => {
+    for (const label of labels) {
+      label.width = label.button.offsetWidth - LABEL_PAD_X * 2;
+      label.height = label.button.offsetHeight - LABEL_PAD_Y * 2;
+    }
+  };
+  document.fonts?.ready.then(measure);
+
   const v = new THREE.Vector3();
-  const sunCenter = new THREE.Vector3();
-  const sunEdge = new THREE.Vector3();
-  const placed = [];
+  const edge = new THREE.Vector3();
+  const right = new THREE.Vector3();
+
+  // A planet (or the sun) on screen: centre and radius in pixels
+  function toScreen(position, radius, camera, width, height) {
+    v.copy(position).project(camera);
+    right.setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(radius);
+    edge.copy(position).add(right).project(camera);
+    return {
+      x: (v.x * 0.5 + 0.5) * width,
+      y: (-v.y * 0.5 + 0.5) * height,
+      r: Math.abs(edge.x - v.x) * 0.5 * width,
+      behind: v.z > 1,
+    };
+  }
+
+  const overlaps = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+  const discBox = (d, grow = 2) => ({ x: d.x - d.r - grow, y: d.y - d.r - grow, w: (d.r + grow) * 2, h: (d.r + grow) * 2 });
+
+  function setShown(label, shown) {
+    if (label.shown === shown) return;
+    label.shown = shown;
+    label.button.classList.toggle('is-hidden', !shown);
+  }
 
   return {
     setVisible(visible) {
@@ -196,37 +229,38 @@ export function initLabels(planets, onSelect) {
     update(camera, sunRadius) {
       const width = window.innerWidth;
       const height = window.innerHeight;
-      placed.length = 0;
+      if (!labels[0].width) measure();
 
-      // the sun's size on screen, so labels can step around it
-      sunCenter.set(0, 0, 0).project(camera);
-      sunEdge.copy(camera.up).multiplyScalar(sunRadius * 1.6).project(camera);
-      const sunX = (sunCenter.x * 0.5 + 0.5) * width;
-      const sunY = (-sunCenter.y * 0.5 + 0.5) * height;
-      const sunSize = Math.abs(sunEdge.y - sunCenter.y) * 0.5 * height;
+      const sun = toScreen(v.set(0, 0, 0).clone(), sunRadius * 1.15, camera, width, height);
+      const discs = labels.map(({ planet }) => toScreen(planet.group.position, planet.radius * planet.group.scale.x, camera, width, height));
+      const taken = [discBox(sun)];
+      discs.forEach((d) => taken.push(discBox(d)));
 
-      for (const { planet, button } of labels) {
-        v.copy(planet.group.position).project(camera);
-        if (v.z > 1) {
-          button.style.visibility = 'hidden';
-          continue;
-        }
-        const px = (v.x * 0.5 + 0.5) * width;
-        const py = (-v.y * 0.5 + 0.5) * height;
-        let x = px + 6;
-        let y = py - 17;
-        // label would run into the sun: put it on the other side of the planet
-        const labelWidth = button.offsetWidth;
-        if (px < sunX && px + labelWidth > sunX - sunSize && Math.abs(py - sunY) < sunSize) {
-          x = px - 6 - labelWidth;
-        }
-        for (const other of placed) {
-          if (Math.abs(other.y - y) < 16 && Math.abs(other.x - x) < 70) y = other.y + 16;
-        }
-        placed.push({ x, y });
-        button.style.visibility = 'visible';
-        button.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
-      }
+      labels.forEach((label, i) => {
+        const disc = discs[i];
+        // no label needed when the planet is big on screen, or behind us
+        if (disc.behind || disc.r > 80) return setShown(label, false);
+
+        const w = label.width;
+        const h = label.height;
+        const gap = disc.r + 6;
+        const spots = [
+          { x: disc.x + gap, y: disc.y - h / 2 },
+          { x: disc.x - gap - w, y: disc.y - h / 2 },
+          { x: disc.x - w / 2, y: disc.y - gap - h },
+          { x: disc.x - w / 2, y: disc.y + gap },
+        ];
+        const ownDisc = i + 1; // index of this planet's own disc in `taken`
+        const spot = spots.find((box) => {
+          const rect = { ...box, w, h };
+          return taken.every((other, k) => k === ownDisc || !overlaps(rect, other));
+        });
+
+        if (!spot) return setShown(label, false);
+        taken.push({ ...spot, w, h });
+        setShown(label, true);
+        label.button.style.transform = `translate3d(${(spot.x - LABEL_PAD_X).toFixed(1)}px, ${(spot.y - LABEL_PAD_Y).toFixed(1)}px, 0)`;
+      });
     },
   };
 }
