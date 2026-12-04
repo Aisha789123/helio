@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { planets as planetData, sceneRadius } from './data/planets.js';
 import { loadTexture } from './textures.js';
+import { heliocentricPosition, toScene, earthRotation, planetRotation, moonDirection } from './orbits.js';
 
 const DEG = Math.PI / 180;
 const OBLIQUITY_J2000 = 23.4393 * DEG;
 const MAX_SPIN = Math.PI * 0.6; // radians per second, so fast-forward doesn't strobe
+const MOON_DISTANCE = 2.6;
 
 // Rough colours for generated textures, only used if an image fails to load
 const fallbackLook = {
@@ -26,7 +28,30 @@ export function createPlanets(scene) {
   const moon = createMoon();
   scene.add(moon.group);
 
-  return { list, earth, moon, byId: (id) => list.find((p) => p.data.id === id) };
+  const moonOffset = new THREE.Vector3();
+
+  // Put everything where it belongs on `date`.
+  // rate = simulated seconds per real second, delta = real seconds since last frame.
+  function update(date, rate, delta) {
+    for (const planet of list) {
+      const position = heliocentricPosition(planet.data, date);
+      toScene(position, planet.group.position);
+      planet.progress = position.progress;
+
+      const angle = planet.data.id === 'earth' ? earthRotation(date) : planetRotation(planet.data, date);
+      const spinRate = (Math.PI * 2 * rate) / (planet.data.rotationHours * 3600);
+      spinPlanet(planet, angle, spinRate, delta);
+    }
+
+    // clouds drift a little on their own
+    earth.clouds.rotation.y = earth.spin + date.getTime() / 4e8;
+
+    moonDirection(date, moonOffset).multiplyScalar(MOON_DISTANCE);
+    moon.group.position.copy(earth.group.position).add(moonOffset);
+    moon.group.lookAt(earth.group.position);
+  }
+
+  return { list, earth, moon, update, byId: (id) => list.find((p) => p.data.id === id) };
 }
 
 function createPlanet(data) {
@@ -296,8 +321,11 @@ function createMoon() {
 // Spin a planet. targetAngle comes from the date and rate is how fast it
 // turns on screen (radians per second). When time runs fast the speed is
 // capped, and once it slows down again the planet eases back to the true angle.
-export function spinPlanet(planet, targetAngle, rate, delta) {
-  if (Math.abs(rate) > MAX_SPIN) {
+function spinPlanet(planet, targetAngle, rate, delta) {
+  if (planet.spinReady !== true) {
+    planet.spin = targetAngle;
+    planet.spinReady = true;
+  } else if (Math.abs(rate) > MAX_SPIN) {
     planet.spin += Math.sign(rate) * MAX_SPIN * delta;
   } else {
     const diff = Math.atan2(Math.sin(targetAngle - planet.spin), Math.cos(targetAngle - planet.spin));
