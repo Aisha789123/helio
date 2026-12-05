@@ -2,11 +2,28 @@ import * as THREE from 'three';
 import { planets as planetData, sceneRadius } from './data/planets.js';
 import { loadTexture } from './textures.js';
 import { heliocentricPosition, toScene, earthRotation, planetRotation, moonDirection } from './orbits.js';
+import { planetVertex, planetFragment, atmosphereVertex, atmosphereFragment, ringVertex, ringFragment } from './shaders/planet.js';
 
 const DEG = Math.PI / 180;
 const OBLIQUITY_J2000 = 23.4393 * DEG;
 const MAX_SPIN = Math.PI * 0.6; // radians per second, so fast-forward doesn't strobe
 const MOON_DISTANCE = 3.8;
+
+// The Sun sits at the centre of the system group. Shared by every planet shader.
+export const sunPosition = { value: new THREE.Vector3(0, 0, 0) };
+
+// Atmosphere look per planet: colour, how strong the rim on the disc is,
+// how strong the haze around it is, and how far the haze reaches (in planet radii)
+const atmospheres = {
+  mercury: { color: '#b8b0a8', rim: 0.08, haze: 0, reach: 1 },
+  venus: { color: '#f5dca5', rim: 0.6, haze: 0.55, reach: 1.06 },
+  earth: { color: '#4f95ff', rim: 0.95, haze: 0.9, reach: 1.07 },
+  mars: { color: '#e8915f', rim: 0.35, haze: 0.32, reach: 1.04 },
+  jupiter: { color: '#f0cf9e', rim: 0.35, haze: 0.38, reach: 1.035 },
+  saturn: { color: '#f2deae', rim: 0.35, haze: 0.34, reach: 1.035 },
+  uranus: { color: '#86ecf2', rim: 0.65, haze: 0.6, reach: 1.05 },
+  neptune: { color: '#4f83ff', rim: 0.7, haze: 0.65, reach: 1.05 },
+};
 
 // Rough colours for generated textures, only used if an image fails to load
 const fallbackLook = {
@@ -45,8 +62,8 @@ export function createPlanets(scene) {
     }
 
     // clouds drift slowly on their own, in real time so fast-forward doesn't blur them
-    cloudDrift += delta * 0.004;
-    earth.clouds.rotation.y = earth.spin + cloudDrift;
+    cloudDrift += delta * 0.0006;
+    earth.body.material.uniforms.cloudOffset.value = cloudDrift % 1;
 
     moonDirection(date, moonOffset).multiplyScalar(MOON_DISTANCE);
     moon.group.position.copy(earth.group.position).add(moonOffset);
@@ -71,16 +88,7 @@ function createPlanet(data) {
   const segments = radius > 2 ? 64 : 48;
   const geometry = new THREE.SphereGeometry(radius, segments, segments / 2);
 
-  let material;
-  if (data.id === 'earth') {
-    material = createEarthMaterial();
-  } else {
-    material = new THREE.MeshStandardMaterial({
-      map: loadTexture(data.texture, fallbackLook[data.id]),
-      roughness: 1,
-      metalness: 0,
-    });
-  }
+  const material = createPlanetMaterial(data);
 
   const body = new THREE.Mesh(geometry, material);
   body.name = data.id;
@@ -96,8 +104,8 @@ function createPlanet(data) {
     extras: [],
   };
 
-  if (data.id === 'earth') addEarthLayers(planet);
-  if (data.id === 'saturn') addRings(planet, 1.22, 2.3, loadTexture('2k_saturn_ring_alpha.png', { base: '#d8c6a0', ring: true }), 0.95, '#ffe8c8', 2.1);
+  if (atmospheres[data.id].haze > 0) addAtmosphere(planet, atmospheres[data.id]);
+  if (data.id === 'saturn') addRings(planet, 1.22, 2.3, loadTexture('2k_saturn_ring_alpha.png', { base: '#d8c6a0', ring: true }), 0.85, '#fff0d8', 1.35);
   if (data.id === 'uranus') addRings(planet, 1.62, 2.02, makeUranusRingTexture(), 0.5, '#ffffff', 1);
 
   return planet;
@@ -117,109 +125,55 @@ function poleDirection([ra, dec]) {
   return new THREE.Vector3(x, ez, -ey).normalize();
 }
 
-// Earth gets its own shader so city lights only show on the night side
-function createEarthMaterial() {
-  return new THREE.ShaderMaterial({
-    uniforms: {
-      dayMap: { value: loadTexture('2k_earth_daymap.jpg', fallbackLook.earth) },
+function createPlanetMaterial(data) {
+  const look = atmospheres[data.id];
+  const uniforms = {
+    map: { value: loadTexture(data.texture, fallbackLook[data.id]) },
+    sunPosition,
+    atmosphereColor: { value: new THREE.Color(look.color) },
+    rimStrength: { value: look.rim },
+    fill: { value: 0.035 },
+  };
+  const defines = {};
+
+  // Earth also gets city lights on the night side and its clouds
+  if (data.id === 'earth') {
+    defines.EARTH = '';
+    const clouds = loadTexture('2k_earth_clouds.jpg', { base: '#000000', accent: '#ffffff', noise: 1 }, { color: false });
+    clouds.wrapS = THREE.RepeatWrapping;
+    Object.assign(uniforms, {
       nightMap: { value: loadTexture('2k_earth_nightmap.jpg', { base: '#000000', accent: '#ffcc77', noise: 0.2 }) },
-    },
-    vertexShader: /* glsl */ `
-      varying vec2 vUv;
-      varying vec3 vNormal;
-      varying vec3 vWorldPos;
-      void main() {
-        vUv = uv;
-        vec4 worldPos = modelMatrix * vec4(position, 1.0);
-        vWorldPos = worldPos.xyz;
-        vNormal = normalize(mat3(modelMatrix) * normal);
-        gl_Position = projectionMatrix * viewMatrix * worldPos;
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      uniform sampler2D dayMap;
-      uniform sampler2D nightMap;
-      varying vec2 vUv;
-      varying vec3 vNormal;
-      varying vec3 vWorldPos;
-      void main() {
-        vec3 toSun = normalize(-vWorldPos);
-        vec3 toCamera = normalize(cameraPosition - vWorldPos);
-        vec3 n = normalize(vNormal);
-        float light = dot(n, toSun);
+      cloudMap: { value: clouds },
+      cloudOffset: { value: 0 },
+    });
+  }
 
-        vec3 day = texture2D(dayMap, vUv).rgb;
-        vec3 night = texture2D(nightMap, vUv).rgb;
-
-        // a little sun glint on the oceans (they are the blue, dark parts)
-        float water = smoothstep(0.05, 0.0, day.r - day.b * 0.6);
-        vec3 halfway = normalize(toSun + toCamera);
-        float glint = pow(max(dot(n, halfway), 0.0), 70.0) * water * 0.18;
-
-        vec3 color = day * max(light, 0.0) * 1.05 + glint * max(light, 0.0);
-        float dark = 1.0 - smoothstep(-0.12, 0.18, light);
-        color += night * vec3(1.0, 0.82, 0.6) * dark * 1.3;
-        color += day * 0.012;
-
-        gl_FragColor = vec4(color, 1.0);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }
-    `,
-  });
+  return new THREE.ShaderMaterial({ uniforms, defines, vertexShader: planetVertex, fragmentShader: planetFragment });
 }
 
-function addEarthLayers(planet) {
-  const r = planet.radius;
-
-  const clouds = new THREE.Mesh(
-    new THREE.SphereGeometry(r * 1.012, 48, 24),
-    new THREE.MeshStandardMaterial({
-      alphaMap: loadTexture('2k_earth_clouds.jpg', { base: '#000000', accent: '#ffffff', noise: 1 }, { color: false }),
-      color: '#ffffff',
-      transparent: true,
-      opacity: 0.9,
-      depthWrite: false,
-      roughness: 1,
-      metalness: 0,
-    })
-  );
-  planet.tilt.add(clouds);
-  planet.clouds = clouds;
-
-  // Thin blue rim, brighter on the day side
+// Soft haze around the planet, drawn on the back of a slightly bigger sphere
+function addAtmosphere(planet, look) {
+  const shellRadius = planet.radius * look.reach;
   const atmosphere = new THREE.Mesh(
-    new THREE.SphereGeometry(r * 1.03, 48, 24),
+    new THREE.SphereGeometry(shellRadius, 64, 32),
     new THREE.ShaderMaterial({
-      vertexShader: /* glsl */ `
-        varying vec3 vNormal;
-        varying vec3 vWorldPos;
-        void main() {
-          vec4 worldPos = modelMatrix * vec4(position, 1.0);
-          vWorldPos = worldPos.xyz;
-          vNormal = normalize(mat3(modelMatrix) * normal);
-          gl_Position = projectionMatrix * viewMatrix * worldPos;
-        }
-      `,
-      fragmentShader: /* glsl */ `
-        varying vec3 vNormal;
-        varying vec3 vWorldPos;
-        void main() {
-          vec3 n = normalize(vNormal);
-          vec3 toCamera = normalize(cameraPosition - vWorldPos);
-          vec3 toSun = normalize(-vWorldPos);
-          float rim = pow(1.0 - abs(dot(n, toCamera)), 3.5);
-          float lit = smoothstep(-0.35, 0.5, dot(n, toSun));
-          gl_FragColor = vec4(vec3(0.38, 0.64, 1.0) * rim * lit * 1.1, 1.0);
-        }
-      `,
+      uniforms: {
+        sunPosition,
+        atmosphereColor: { value: new THREE.Color(look.color) },
+        planetRadius: { value: planet.radius },
+        shellRadius: { value: shellRadius },
+        strength: { value: look.haze },
+      },
+      vertexShader: atmosphereVertex,
+      fragmentShader: atmosphereFragment,
+      side: THREE.BackSide,
       blending: THREE.AdditiveBlending,
       transparent: true,
       depthWrite: false,
-      side: THREE.FrontSide,
     })
   );
   planet.group.add(atmosphere);
+  planet.atmosphere = atmosphere;
 }
 
 // Ring with a soft shadow where the planet blocks the sun
@@ -240,42 +194,14 @@ function addRings(planet, innerScale, outerScale, texture, opacity, tint, bright
   const material = new THREE.ShaderMaterial({
     uniforms: {
       map: { value: texture },
+      sunPosition,
       planetPos: { value: planet.group.position }, // same vector, so it follows the planet
       planetRadius: { value: planet.radius },
       opacity: { value: opacity },
       tint: { value: new THREE.Color(tint).multiplyScalar(brightness) },
     },
-    vertexShader: /* glsl */ `
-      varying vec2 vUv;
-      varying vec3 vWorldPos;
-      void main() {
-        vUv = uv;
-        vec4 worldPos = modelMatrix * vec4(position, 1.0);
-        vWorldPos = worldPos.xyz;
-        gl_Position = projectionMatrix * viewMatrix * worldPos;
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      uniform sampler2D map;
-      uniform vec3 planetPos;
-      uniform float planetRadius;
-      uniform float opacity;
-      uniform vec3 tint;
-      varying vec2 vUv;
-      varying vec3 vWorldPos;
-      void main() {
-        vec4 tex = texture2D(map, vUv);
-        vec3 toSun = normalize(-vWorldPos);
-        vec3 toPlanet = planetPos - vWorldPos;
-        float along = dot(toPlanet, toSun);
-        float miss = length(toPlanet - toSun * along);
-        float shadow = along > 0.0 ? smoothstep(planetRadius * 0.9, planetRadius * 1.02, miss) : 1.0;
-        vec3 color = tex.rgb * tint * (0.12 + 0.88 * shadow);
-        gl_FragColor = vec4(color, tex.a * opacity);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }
-    `,
+    vertexShader: ringVertex,
+    fragmentShader: ringFragment,
     transparent: true,
     side: THREE.DoubleSide,
     depthWrite: false,
@@ -308,10 +234,16 @@ function createMoon() {
   const group = new THREE.Group();
   const body = new THREE.Mesh(
     new THREE.SphereGeometry(radius, 32, 16),
-    new THREE.MeshStandardMaterial({
-      map: loadTexture('2k_moon.jpg', { base: '#8a8580', accent: '#b0aca6', noise: 1 }),
-      roughness: 1,
-      metalness: 0,
+    new THREE.ShaderMaterial({
+      uniforms: {
+        map: { value: loadTexture('2k_moon.jpg', { base: '#8a8580', accent: '#b0aca6', noise: 1 }) },
+        sunPosition,
+        atmosphereColor: { value: new THREE.Color('#ffffff') },
+        rimStrength: { value: 0 },
+        fill: { value: 0.035 },
+      },
+      vertexShader: planetVertex,
+      fragmentShader: planetFragment,
     })
   );
   // the texture's near side is at +x, lookAt() points +z, so turn it a quarter
