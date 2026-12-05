@@ -3,9 +3,9 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { loadTexture, makeGlowTexture } from './textures.js';
 import { sceneRadius } from './data/planets.js';
 import { fovFor } from './camera.js';
+import { sunVertex, sunFragment, coronaVertex, coronaFragment } from './shaders/sun.js';
 import { bakeVertex, nebulaFragment, skyVertex, skyFragment, starVertex, starFragment } from './shaders/sky.js';
 
 export function createScene(canvas) {
@@ -15,7 +15,7 @@ export function createScene(canvas) {
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  renderer.toneMappingExposure = 1.0;
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#040509');
@@ -29,7 +29,7 @@ export function createScene(canvas) {
   scene.add(sunLight);
   scene.add(new THREE.AmbientLight('#8c96b8', 0.045));
 
-  // Bloom makes the sun glow. Only very bright pixels (the sun, a few stars) pass the threshold.
+  // Bloom makes the sun glow. Only pixels brighter than white (the sun, its corona) pass the threshold.
   // The render target keeps multisampling, so edges and orbit lines stay smooth.
   const target = new THREE.WebGLRenderTarget(window.innerWidth * pixelRatio, window.innerHeight * pixelRatio, {
     type: THREE.HalfFloatType,
@@ -39,7 +39,7 @@ export function createScene(canvas) {
   composer.setPixelRatio(pixelRatio);
   composer.setSize(window.innerWidth, window.innerHeight);
   composer.addPass(new RenderPass(scene, camera));
-  const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.55, 0.35, 1.0);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.7, 0.5, 1.0);
   // the glow is soft anyway, so the blur runs at half the screen's CSS size
   const setBloomSize = bloom.setSize.bind(bloom);
   bloom.setSize = (width, height) => setBloomSize(width / pixelRatio / 2, height / pixelRatio / 2);
@@ -209,106 +209,37 @@ function createSun() {
 
   const surfaceMaterial = new THREE.ShaderMaterial({
     uniforms: {
-      map: { value: loadTexture('2k_sun.jpg', { base: '#ffb347', accent: '#ff7a1a', noise: 1 }) },
       time: { value: 0 },
       brightness: { value: 1 },
     },
-    vertexShader: /* glsl */ `
-      varying vec2 vUv;
-      varying vec3 vNormal;
-      varying vec3 vViewDir;
-      void main() {
-        vUv = uv;
-        vec4 worldPos = modelMatrix * vec4(position, 1.0);
-        vNormal = normalize(mat3(modelMatrix) * normal);
-        vViewDir = normalize(cameraPosition - worldPos.xyz);
-        gl_Position = projectionMatrix * viewMatrix * worldPos;
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      uniform sampler2D map;
-      uniform float time;
-      uniform float brightness;
-      varying vec2 vUv;
-      varying vec3 vNormal;
-      varying vec3 vViewDir;
-      void main() {
-        // two copies of the texture drifting against each other
-        // give the surface a slow, boiling look
-        vec2 warp = vec2(sin(vUv.y * 36.0 + time * 0.5), cos(vUv.x * 28.0 + time * 0.4)) * 0.0022;
-        vec3 a = texture2D(map, vUv + warp + vec2(time * 0.0016, 0.0)).rgb;
-        vec3 b = texture2D(map, vUv * 1.0 - warp + vec2(-time * 0.0011, 0.0)).rgb;
-        vec3 color = mix(a, b, 0.5 + 0.5 * sin(time * 0.3));
-
-        // limb darkening: edges of the disc look darker and redder
-        float mu = max(dot(normalize(vNormal), normalize(vViewDir)), 0.0);
-        color *= mix(vec3(0.85, 0.42, 0.18), vec3(1.0), pow(mu, 0.45));
-
-        gl_FragColor = vec4(color * 1.75 * brightness, 1.0);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }
-    `,
+    vertexShader: sunVertex,
+    fragmentShader: sunFragment,
   });
-
   const surface = new THREE.Mesh(new THREE.SphereGeometry(radius, 64, 32), surfaceMaterial);
   group.add(surface);
 
-  // Glow made of two additive sprites: a tight bright one and a wide soft one
-  const innerGlow = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: makeGlowTexture([
-      [0, 'rgba(255, 244, 225, 1)'],
-      [0.4, 'rgba(255, 226, 180, 0.95)'],
-      [0.48, 'rgba(255, 190, 120, 0.42)'],
-      [0.65, 'rgba(255, 145, 80, 0.12)'],
-      [1, 'rgba(255, 120, 60, 0)'],
-    ]),
+  // The corona is a flat glow that always faces the camera. It's pushed far behind
+  // the Sun (and scaled up to look the same), so it lights up empty space but never
+  // washes over a planet that sits in front of it.
+  const CORONA_EXTENT = 7; // in Sun radii
+  const coronaMaterial = new THREE.ShaderMaterial({
+    uniforms: {
+      time: { value: 0 },
+      extent: { value: CORONA_EXTENT },
+      strength: { value: 1 },
+    },
+    vertexShader: coronaVertex,
+    fragmentShader: coronaFragment,
     blending: THREE.AdditiveBlending,
-    depthWrite: false,
     transparent: true,
-  }));
-  innerGlow.scale.setScalar(radius * 5);
-
-  const outerGlow = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: makeGlowTexture([
-      [0, 'rgba(255, 180, 110, 0.7)'],
-      [0.15, 'rgba(255, 150, 90, 0.3)'],
-      [0.4, 'rgba(255, 122, 69, 0.07)'],
-      [1, 'rgba(255, 122, 69, 0)'],
-    ]),
-    blending: THREE.AdditiveBlending,
     depthWrite: false,
-    transparent: true,
-    opacity: 0.8,
-  }));
-  outerGlow.scale.setScalar(radius * 13);
-
-  // Faint light rays, two layers turning slowly in opposite directions
-  const rays = [0, 1].map((i) => {
-    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: makeRaysTexture(i ? 22 : 15, i * 7),
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      transparent: true,
-      opacity: 0.22,
-    }));
-    sprite.userData.size = radius * (i ? 9 : 11);
-    group.add(sprite);
-    return sprite;
   });
+  const corona = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), coronaMaterial);
+  group.add(corona);
 
-  group.add(outerGlow, innerGlow);
-
-  // The glow sprites are pushed far behind the sun (and scaled up to look the same),
-  // so they light up empty space but never wash over a planet on the far side.
   const PUSH_BACK = 600;
   const toCamera = new THREE.Vector3();
-  function placeBehindSun(sprite, size, camera) {
-    toCamera.copy(camera.position);
-    const distance = Math.max(toCamera.length(), 1);
-    sprite.position.copy(toCamera).multiplyScalar(-PUSH_BACK / distance);
-    sprite.scale.setScalar(size * (distance + PUSH_BACK) / distance);
-  }
+  const sunPosition = new THREE.Vector3();
 
   let glowAmount = 1;
 
@@ -322,55 +253,16 @@ function createSun() {
     update(elapsed, camera) {
       surfaceMaterial.uniforms.time.value = elapsed;
       surfaceMaterial.uniforms.brightness.value = 0.35 + 0.65 * glowAmount;
-      // a very slow breathing in the corona
-      const pulse = 1 + Math.sin(elapsed * 0.6) * 0.025;
-      placeBehindSun(innerGlow, radius * 5 * pulse * (0.6 + 0.4 * glowAmount), camera);
-      innerGlow.material.opacity = 0.75 * glowAmount;
-      placeBehindSun(outerGlow, radius * 13 * (0.5 + 0.5 * glowAmount), camera);
-      outerGlow.material.opacity = 0.24 * glowAmount;
-      rays.forEach((sprite) => placeBehindSun(sprite, sprite.userData.size, camera));
+      coronaMaterial.uniforms.time.value = elapsed;
+      coronaMaterial.uniforms.strength.value = 1.1 * glowAmount;
+
+      group.getWorldPosition(sunPosition);
+      toCamera.copy(camera.position).sub(sunPosition);
+      const distance = Math.max(toCamera.length(), 1);
+      corona.position.copy(toCamera).multiplyScalar(-PUSH_BACK / distance);
+      corona.scale.setScalar(radius * CORONA_EXTENT * (distance + PUSH_BACK) / distance);
+      corona.quaternion.copy(camera.quaternion);
       surface.rotation.y = elapsed * 0.01;
-      rays[0].material.rotation = elapsed * 0.012;
-      rays[1].material.rotation = -elapsed * 0.008;
-      rays[0].material.opacity = (0.075 + Math.sin(elapsed * 0.4) * 0.015) * glowAmount;
-      rays[1].material.opacity = (0.06 + Math.sin(elapsed * 0.3 + 1) * 0.015) * glowAmount;
     },
   };
-}
-
-// Thin soft streaks from the centre, drawn once on a canvas
-function makeRaysTexture(count, seed) {
-  const size = 512;
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  ctx.translate(size / 2, size / 2);
-  ctx.globalCompositeOperation = 'lighter';
-
-  // simple repeatable random numbers, so the rays look the same every visit
-  let n = seed + 1;
-  const random = () => ((n = (n * 16807) % 2147483647) / 2147483647);
-
-  for (let i = 0; i < count; i++) {
-    const angle = (i / count) * Math.PI * 2 + random() * 0.3;
-    const length = size * (0.28 + random() * 0.2);
-    const width = 2 + random() * 5;
-    const gradient = ctx.createLinearGradient(0, 0, length, 0);
-    gradient.addColorStop(0, 'rgba(255, 214, 160, 0.9)');
-    gradient.addColorStop(0.35, 'rgba(255, 170, 100, 0.25)');
-    gradient.addColorStop(1, 'rgba(255, 140, 80, 0)');
-    ctx.save();
-    ctx.rotate(angle);
-    ctx.fillStyle = gradient;
-    ctx.beginPath();
-    ctx.moveTo(0, -width);
-    ctx.lineTo(length, 0);
-    ctx.lineTo(0, width);
-    ctx.fill();
-    ctx.restore();
-  }
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
 }

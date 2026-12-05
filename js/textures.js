@@ -18,22 +18,6 @@ export function loadTexture(file, fallback = {}, { color = true } = {}) {
   return texture;
 }
 
-// A soft round glow, used for the sun and star sprites
-export function makeGlowTexture(stops) {
-  const size = 256;
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  const gradient = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-  for (const [offset, color] of stops) gradient.addColorStop(offset, color);
-  ctx.fillStyle = gradient;
-  ctx.fillRect(0, 0, size, size);
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
-}
-
 // Fallback options: { base, accent, bands, noise, ring }
 function makeFallbackCanvas({ base = '#888888', accent = '#555555', bands = 0, noise = 0.25, ring = false }) {
   const width = 1024;
