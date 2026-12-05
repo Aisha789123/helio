@@ -93,7 +93,7 @@ export function createCameraRig(camera, domElement, { reducedMotion = false } = 
   const viewShift = { x: 0, y: 0, targetX: 0, targetY: 0 };
 
   // Camera spot near a planet, on its sunlit side, picked so that no other
-  // planet (or the sun) sits right behind it.
+  // planet sits right behind it.
   // `space` is the share of the screen not covered by a panel: { width, height } from 0 to 1.
   function closeUpOffset(planet, others, space) {
     const position = planet.group.position;
@@ -113,8 +113,10 @@ export function createCameraRig(camera, domElement, { reducedMotion = false } = 
     let best = null;
     const up = new THREE.Vector3(0, 1, 0);
     const pole = up.clone().applyQuaternion(planet.tilt.quaternion);
-    for (let angle = -100; angle <= 100; angle += 20) {
-      for (const height of [0.18, 0.42, 0.75]) {
+    // Only spots close to the Sun's side: the planet is mostly lit, with at most a thin
+    // crescent of shadow, and the Sun is behind the camera instead of behind the planet.
+    for (let angle = -45; angle <= 45; angle += 15) {
+      for (const height of [0.1, 0.25, 0.42]) {
         const offset = toSun.clone()
           .applyAxisAngle(up, THREE.MathUtils.degToRad(angle))
           .add(new THREE.Vector3(0, height, 0))
@@ -123,16 +125,17 @@ export function createCameraRig(camera, domElement, { reducedMotion = false } = 
         const eye = position.clone().add(offset);
         const look = position.clone().sub(eye).normalize();
 
-        let clearance = look.angleTo(eye.clone().negate().normalize()) - 0.35; // keep the sun's glare out
+        let clearance = Math.PI;
         for (const other of others) {
           if (other === planet) continue;
           const dir = other.group.position.clone().sub(eye);
           const reach = Math.atan((other.radius * (other.ring ? 2.3 : 1)) / dir.length());
           if (dir.dot(look) > 0) clearance = Math.min(clearance, look.angleTo(dir.normalize()) - reach);
         }
-        // a small preference for seeing more of the day side,
-        // and for seeing rings nicely open: not edge-on, not from straight above
-        let score = clearance - Math.abs(angle) * 0.002;
+        // a preference for seeing more of the day side, with a little shadow at one edge
+        // for depth, and for seeing rings nicely open: not edge-on, not from straight above
+        const phase = offset.angleTo(toSun);
+        let score = -Math.abs(phase - 0.45) * 0.8;
         if (clearance < inView) score -= (inView - clearance) * 3;
         if (planet.ring) score -= Math.abs(Math.abs(look.dot(pole)) - 0.42) * 1.2; // about 25 degrees open
         if (!best || score > best.score) best = { offset, score };
