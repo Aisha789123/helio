@@ -48,8 +48,12 @@ export function createScene(canvas) {
   const sky = createSky();
   scene.add(sky.group);
 
+  // everything that belongs to the solar system, so it can be hidden as a whole
+  const system = new THREE.Group();
+  scene.add(system);
+
   const sun = createSun();
-  scene.add(sun.group);
+  system.add(sun.group);
 
   function resize() {
     const width = window.innerWidth;
@@ -70,7 +74,7 @@ export function createScene(canvas) {
     composer.render();
   }
 
-  return { renderer, scene, camera, sun, sky, resize, update, render };
+  return { renderer, scene, camera, system, sun, sky, resize, update, render };
 }
 
 function createSky() {

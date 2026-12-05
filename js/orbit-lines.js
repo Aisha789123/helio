@@ -81,8 +81,8 @@ export function createOrbitLines(scene, planets, date) {
     setProgress(id, value) {
       lines.get(id).material.uniforms.head.value = value;
     },
-    setFade(id, value) {
-      lines.get(id).material.uniforms.fade.value = value;
+    setFadeAll(value) {
+      for (const entry of lines.values()) entry.material.uniforms.fade.value = value;
     },
     // Brighten one orbit and dim the rest, or reset with null
     highlight(id) {

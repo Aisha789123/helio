@@ -36,9 +36,9 @@ const rig = createCameraRig(world.camera, canvas, { reducedMotion });
 const DEFAULT_SPEED = 1; // one minute per second
 const clock = createSimClock({ speedIndex: DEFAULT_SPEED });
 
-const planets = createPlanets(world.scene);
-const orbitLines = createOrbitLines(world.scene, planets.list, clock.date);
-const belt = createAsteroidBelt(world.scene, { count: smallScreen.matches ? 4500 : 9000 });
+const planets = createPlanets(world.system);
+const orbitLines = createOrbitLines(world.system, planets.list, clock.date);
+const belt = createAsteroidBelt(world.system, { count: smallScreen.matches ? 4500 : 9000 });
 
 planets.update(clock.date, 0, 0);
 fitOverview(world.camera, planets.list);
@@ -187,7 +187,6 @@ document.addEventListener('keydown', (event) => {
 const intro = createIntro({
   world,
   rig,
-  planets,
   orbitLines,
   belt,
   onDone: () => {
@@ -247,6 +246,7 @@ function frame() {
 
 window.addEventListener('resize', () => {
   world.resize();
+  if (intro.running) intro.resize();
   fitOverview(world.camera, planets.list);
   updateViewShift();
 });
