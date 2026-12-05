@@ -9,6 +9,7 @@ import { initTimeControls, initPlanetBar, initPanel, initLabels, formatDate } fr
 import { initBirthday } from './birthday.js';
 import { createIntro } from './intro.js';
 import { createGalaxyView } from './galaxy.js';
+import { createCinematic } from './cinematic.js';
 import { loadingManager, fillMissingTextures } from './textures.js';
 import { planets as planetData } from './data/planets.js';
 
@@ -64,7 +65,7 @@ const birthday = initBirthday({ onShow: showBirthday, onBackToToday: backToToday
 
 function select(id) {
   const planet = planets.byId(id);
-  if (rig.focus === planet || galaxy.active) return;
+  if (rig.focus === planet || galaxy.active || cinematic.active) return;
   if (intro.running) intro.skip();
   if (birthday.isOpen) birthday.close();
   // open the panel first, so we know how much of the screen is left for the planet
@@ -135,7 +136,7 @@ const galaxyUi = document.querySelector('#galaxy-ui');
 const galaxyButton = document.querySelector('#galaxy-button');
 
 function enterGalaxy() {
-  if (galaxy.active) return;
+  if (galaxy.active || cinematic.active) return;
   if (intro.running) intro.skip();
   if (panel.isOpen) {
     panel.close();
@@ -193,7 +194,10 @@ canvas.addEventListener('pointerup', (event) => {
   const moved = Math.hypot(event.clientX - pointerStart.x, event.clientY - pointerStart.y);
   const quick = performance.now() - pointerStart.time < 500;
   pointerStart = null;
-  if (moved > 6 || !quick || intro.running || galaxy.active) return;
+  if (moved > 6 || !quick) return;
+  // on touch screens there's no Esc key, so a tap ends the film
+  if (cinematic.active) return stopCinematic();
+  if (intro.running || galaxy.active) return;
   const planet = pickPlanet(event.clientX, event.clientY);
   if (planet) select(planet.data.id);
 });
@@ -224,7 +228,12 @@ function screenRadius(planet) {
 }
 
 document.addEventListener('keydown', (event) => {
-  if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return;
+  if (document.querySelector('dialog[open]')) return;
+  if (event.key.toLowerCase() === 'c' && !event.ctrlKey && !event.metaKey && !event.altKey && !isTyping(event.target)) {
+    return cinematic.active ? stopCinematic() : startCinematic();
+  }
+  if (event.key !== 'Escape') return;
+  if (cinematic.active) return stopCinematic();
   if (intro.running) return intro.skip();
   if (galaxy.active) return leaveGalaxy();
   if (panel.isOpen) deselect();
@@ -246,6 +255,46 @@ const intro = createIntro({
 intro.prepare();
 labels.setVisible(false);
 
+// ---------- cinematic ----------
+
+const cinematic = createCinematic({ world, rig, planets, galaxy, warp: intro.warp });
+const cinematicButton = document.querySelector('#cinematic-button');
+
+function startCinematic() {
+  if (cinematic.active) return;
+  if (intro.running) intro.skip();
+  if (galaxy.active) {
+    galaxy.reset();
+    document.body.classList.remove('is-galaxy');
+    galaxyUi.setAttribute('inert', '');
+    galaxyUi.setAttribute('aria-hidden', 'true');
+  }
+  if (panel.isOpen) {
+    panel.close();
+    planetBar.setActive(null);
+    orbitLines.highlight(null);
+  }
+  if (birthday.isOpen) backToToday();
+  rig.setViewShift(0, 0);
+  labels.setVisible(false);
+  document.activeElement?.blur();
+  cinematic.start();
+}
+
+function stopCinematic() {
+  if (!cinematic.active) return;
+  cinematic.stop();
+  labels.setVisible(true);
+  updateViewShift();
+  cinematicButton.focus({ preventScroll: true });
+}
+
+cinematicButton.addEventListener('click', startCinematic);
+
+function isTyping(element) {
+  return element instanceof HTMLElement && (element.isContentEditable || /^(input|textarea|select)$/i.test(element.tagName));
+}
+
 function onLoaded() {
   if (loaded) return;
   loaded = true;
@@ -258,7 +307,11 @@ function onLoaded() {
   }
   document.querySelector('#loader').classList.add('is-done');
   document.body.classList.remove('is-loading');
-  if (reducedMotion) intro.skip();
+  // ?cinematic=1 goes straight into the film
+  if (new URLSearchParams(location.search).get('cinematic') === '1') {
+    intro.skip();
+    startCinematic();
+  } else if (reducedMotion) intro.skip();
   else intro.start();
 }
 
@@ -284,7 +337,8 @@ function frame() {
   clock.tick(delta);
   const date = clock.date;
   planets.update(date, clock.rate, delta);
-  galaxy.update(delta);
+  // the film only has a few seconds for the galaxy part, so the spirals grow faster there
+  galaxy.update(cinematic.active ? delta * 1.8 : delta);
   belt.update(date, world.camera);
   for (const planet of planets.list) orbitLines.setProgress(planet.data.id, planet.progress);
   updateDate(date);
@@ -292,6 +346,12 @@ function frame() {
   if (intro.running) {
     intro.update(delta);
     rig.updateView(delta);
+  } else if (cinematic.active) {
+    const shot = cinematic.update(delta);
+    rig.updateView(delta);
+    orbitLines.setShown(shot.orbits, delta);
+    belt.fadeTo(shot.orbits, delta);
+    easeSunGlow(shot.glow, delta);
   } else if (galaxy.active) {
     rig.updateView(delta);
     // orbit trails and the belt make way for the spirals, and come back on the way out
@@ -317,8 +377,9 @@ function frame() {
 window.addEventListener('resize', () => {
   world.resize();
   orbitLines.resize();
-  if (intro.running) intro.resize();
+  intro.resize();
   fitOverview(world.camera, planets.list);
+  cinematic.resize();
   updateViewShift();
 });
 
@@ -340,6 +401,6 @@ document.body.dataset.started = 'true';
 
 // ?debug gives the console a handle on the scene
 if (new URLSearchParams(location.search).has('debug')) {
-  window.helio = { world, planets, orbitLines, belt, clock, rig, galaxy, intro };
+  window.helio = { world, planets, orbitLines, belt, clock, rig, galaxy, intro, cinematic };
 }
 

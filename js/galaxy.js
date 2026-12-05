@@ -254,6 +254,16 @@ export function createGalaxyView({ world, rig, planets, reducedMotion = false, o
       startTransition(EXIT_LENGTH);
     },
 
+    // Ends the view at once, without the trip back (the cinematic film uses this)
+    reset() {
+      mode = null;
+      transition = null;
+      blend = 0;
+      trails.points.visible = false;
+      sunTrail.mesh.visible = false;
+      camera.up.set(0, 1, 0);
+    },
+
   // Moves the planets from their real spots (just set for the current date)
   // towards their places on the spiral
     // Called every frame right after the planets are placed for the current date

@@ -13,6 +13,7 @@ There's also a birthday view: enter your date of birth and the planets wind back
 - Time controls: pause, speed up to a year per second, jump back to today
 - A short warp-speed intro, a nebula sky and glowing orbit trails, all drawn with small shaders in `js/shaders/`
 - "Through the galaxy": the Sun moves through space and every planet draws a spiral behind it. The tilt between the planets' orbits and the Sun's path is real (about 60 degrees); the speed is not
+- Cinematic mode for screen recordings: press C (or the Cinematic button, or open the page with `?cinematic=1`). All interface disappears and a 20 second camera film loops: warp, Saturn's rings, Earth at night, the whole system and the galaxy spirals. Esc or a tap stops it. It's framed for both 16:9 and 9:16
 - Facts from the NASA Planetary Fact Sheet, kept in `js/data/planets.js`
 
 Sizes and distances are squashed so everything fits on one screen. Directions and order are real; the scale isn't.
