@@ -6,6 +6,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { loadTexture, makeGlowTexture } from './textures.js';
 import { sceneRadius } from './data/planets.js';
 import { fovFor } from './camera.js';
+import { bakeVertex, nebulaFragment, skyVertex, skyFragment, starVertex, starFragment } from './shaders/sky.js';
 
 export function createScene(canvas) {
   const pixelRatio = Math.min(window.devicePixelRatio, 2);
@@ -45,7 +46,7 @@ export function createScene(canvas) {
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
 
-  const sky = createSky();
+  const sky = createSky(renderer);
   scene.add(sky.group);
 
   // everything that belongs to the solar system, so it can be hidden as a whole
@@ -77,84 +78,105 @@ export function createScene(canvas) {
   return { renderer, scene, camera, system, sun, sky, resize, update, render };
 }
 
-function createSky() {
+// Tilt of the bright band across the sky. The densest stars follow it too.
+const BAND_NORMAL = new THREE.Vector3(0.42, 0.78, -0.46).normalize();
+
+function createSky(renderer) {
   const group = new THREE.Group();
 
-  // Milky Way photo on the inside of a huge sphere, kept dim so it stays in the background.
-  // It's read from a blurrier mip level: the soft band stays, but the photo's stars
-  // (which would look like smudges when stretched this big) fade away.
-  // The sharp stars come from the point layers below.
-  const milkyWay = new THREE.Mesh(
-    new THREE.SphereGeometry(4000, 48, 24),
+  const nebula = new THREE.Mesh(
+    new THREE.SphereGeometry(4000, 64, 32),
     new THREE.ShaderMaterial({
       uniforms: {
-        map: { value: loadTexture('2k_stars_milky_way.jpg', { base: '#05060c', accent: '#1a1c2a', noise: 0.6 }) },
-        strength: { value: 0.32 },
+        map: { value: bakeNebula(renderer) },
+        strength: { value: 1 },
       },
-      vertexShader: /* glsl */ `
-        varying vec2 vUv;
-        void main() {
-          vUv = uv;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        }
-      `,
-      fragmentShader: /* glsl */ `
-        uniform sampler2D map;
-        uniform float strength;
-        varying vec2 vUv;
-        void main() {
-          vec3 color = texture2D(map, vUv, 3.0).rgb;
-          gl_FragColor = vec4(color * strength * vec3(0.95, 0.95, 1.05), 1.0);
-        }
-      `,
+      vertexShader: skyVertex,
+      fragmentShader: skyFragment,
       side: THREE.BackSide,
       depthWrite: false,
     })
   );
-  // tilt it so the band crosses the scene at an angle, like it does in the real sky
-  milkyWay.rotation.set(THREE.MathUtils.degToRad(60), 0, THREE.MathUtils.degToRad(-20));
   // the sky always draws first, behind everything else
-  milkyWay.renderOrder = -2;
-  group.add(milkyWay);
+  nebula.renderOrder = -2;
+  group.add(nebula);
 
-  // Three layers of stars: lots of faint ones, some medium, a handful of bright ones
+  // Three layers of stars: lots of faint ones, some medium, a few bright ones
+  const small = window.innerWidth < 760;
   const layers = [
-    makeStarLayer({ count: 4500, size: [0.6, 1.1], brightness: 0.45, twinkle: 0.12 }),
-    makeStarLayer({ count: 1100, size: [1.1, 1.8], brightness: 0.7, twinkle: 0.18 }),
-    makeStarLayer({ count: 140, size: [1.8, 2.8], brightness: 1, twinkle: 0.22 }),
+    makeStarLayer({ count: small ? 3200 : 5000, size: [1.4, 2.4], brightness: 0.45, twinkle: 0.1, halo: 0, inBand: 0.45 }),
+    makeStarLayer({ count: small ? 700 : 1100, size: [2.4, 3.6], brightness: 0.6, twinkle: 0.16, halo: 0.12, inBand: 0.3 }),
+    makeStarLayer({ count: 110, size: [3.6, 6.0], brightness: 0.9, twinkle: 0.2, halo: 0.22, inBand: 0.2 }),
   ];
   layers.forEach((layer) => group.add(layer.points));
 
   return {
     group,
-    milkyWay,
     update(elapsed) {
       layers.forEach((layer) => (layer.uniforms.time.value = elapsed));
     },
   };
 }
 
-function makeStarLayer({ count, size, brightness, twinkle }) {
+// Draws the nebula into a texture once. Half floats keep the very dark gradients smooth.
+function bakeNebula(renderer) {
+  const width = window.innerWidth < 760 ? 1024 : 2048;
+  const target = new THREE.WebGLRenderTarget(width, width / 2, {
+    type: THREE.HalfFloatType,
+    depthBuffer: false,
+    generateMipmaps: false,
+    minFilter: THREE.LinearFilter,
+    magFilter: THREE.LinearFilter,
+  });
+
+  const quad = new THREE.Mesh(
+    new THREE.PlaneGeometry(2, 2),
+    new THREE.ShaderMaterial({
+      uniforms: { bandNormal: { value: BAND_NORMAL } },
+      vertexShader: bakeVertex,
+      fragmentShader: nebulaFragment,
+      depthTest: false,
+      depthWrite: false,
+    })
+  );
+  const bakeScene = new THREE.Scene();
+  bakeScene.add(quad);
+
+  renderer.setRenderTarget(target);
+  renderer.render(bakeScene, new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1));
+  renderer.setRenderTarget(null);
+  quad.geometry.dispose();
+  quad.material.dispose();
+  return target.texture;
+}
+
+function makeStarLayer({ count, size, brightness, twinkle, halo, inBand }) {
   const positions = new Float32Array(count * 3);
-  const colors = new Float32Array(count * 3);
+  const tints = new Float32Array(count * 3);
   const sizes = new Float32Array(count);
   const phases = new Float32Array(count);
-  const tints = ['#ffffff', '#ffe9d1', '#d8e2ff', '#fff4e8', '#ffd9b8'].map((c) => new THREE.Color(c));
+  // mostly white, some pale blue, some warm yellow
+  const palette = ['#ffffff', '#ffffff', '#dce6ff', '#c8d8ff', '#fff2d6', '#ffe2b0'].map((c) => new THREE.Color(c));
   const dir = new THREE.Vector3();
 
   for (let i = 0; i < count; i++) {
     dir.randomDirection();
+    // pull some of the stars towards the band
+    if (Math.random() < inBand) {
+      dir.addScaledVector(BAND_NORMAL, -dir.dot(BAND_NORMAL) * (0.75 + Math.random() * 0.2)).normalize();
+    }
     const radius = 2600 + Math.random() * 900;
     positions.set([dir.x * radius, dir.y * radius, dir.z * radius], i * 3);
-    const tint = tints[Math.floor(Math.random() * tints.length)];
-    colors.set([tint.r, tint.g, tint.b], i * 3);
-    sizes[i] = size[0] + Math.random() * (size[1] - size[0]);
+    const tint = palette[Math.floor(Math.random() * palette.length)];
+    const shade = 0.55 + Math.random() * 0.45;
+    tints.set([tint.r * shade, tint.g * shade, tint.b * shade], i * 3);
+    sizes[i] = size[0] + Math.pow(Math.random(), 2) * (size[1] - size[0]);
     phases[i] = Math.random() * Math.PI * 2;
   }
 
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geometry.setAttribute('tint', new THREE.BufferAttribute(tints, 3));
   geometry.setAttribute('size', new THREE.BufferAttribute(sizes, 1));
   geometry.setAttribute('phase', new THREE.BufferAttribute(phases, 1));
 
@@ -163,37 +185,13 @@ function makeStarLayer({ count, size, brightness, twinkle }) {
     pixelRatio: { value: Math.min(window.devicePixelRatio, 2) },
     brightness: { value: brightness },
     twinkle: { value: twinkle },
+    halo: { value: halo },
   };
 
   const material = new THREE.ShaderMaterial({
     uniforms,
-    vertexShader: /* glsl */ `
-      attribute float size;
-      attribute float phase;
-      uniform float time;
-      uniform float pixelRatio;
-      uniform float twinkle;
-      varying vec3 vColor;
-      varying float vLight;
-      void main() {
-        vColor = color;
-        // each star breathes at its own slow pace
-        vLight = 1.0 - twinkle + twinkle * sin(time * (0.6 + fract(phase) * 0.9) + phase);
-        gl_PointSize = size * pixelRatio;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      uniform float brightness;
-      varying vec3 vColor;
-      varying float vLight;
-      void main() {
-        float d = length(gl_PointCoord - 0.5);
-        float alpha = smoothstep(0.5, 0.05, d);
-        gl_FragColor = vec4(vColor * brightness * vLight, alpha);
-      }
-    `,
-    vertexColors: true,
+    vertexShader: starVertex,
+    fragmentShader: starFragment,
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
@@ -201,6 +199,7 @@ function makeStarLayer({ count, size, brightness, twinkle }) {
 
   const points = new THREE.Points(geometry, material);
   points.renderOrder = -1;
+  points.frustumCulled = false;
   return { points, uniforms };
 }
 
