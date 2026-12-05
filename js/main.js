@@ -268,6 +268,13 @@ const timer = new THREE.Clock();
 let frameId = null;
 let elapsed = 0;
 
+// The Sun's glow eases down in close-ups so the planet never washes out
+let sunGlow = 1;
+function easeSunGlow(target, delta) {
+  sunGlow += (target - sunGlow) * Math.min(1, delta * 2.5);
+  world.sun.setGlow(sunGlow);
+}
+
 function frame() {
   frameId = requestAnimationFrame(frame);
   // cap the step so a slow frame doesn't make things jump
@@ -291,12 +298,14 @@ function frame() {
     const back = galaxy.leaving ? 1 : 0;
     orbitLines.setShown(back, delta);
     belt.fadeTo(back, delta);
+    easeSunGlow(1, delta);
   } else {
     rig.update(delta);
     // close-ups stay clean: no orbit lines, and the belt only near Mars and Jupiter
     const focusId = rig.focus?.data.id;
     orbitLines.setShown(focusId ? 0 : 1, delta);
     belt.fadeTo(!focusId || focusId === 'mars' || focusId === 'jupiter' ? 1 : 0, delta);
+    easeSunGlow(focusId ? 0.4 : 1, delta);
   }
   world.sky.group.position.copy(world.camera.position);
   // with reduced motion the sun and stars move much more slowly

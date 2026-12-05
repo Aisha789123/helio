@@ -41,9 +41,10 @@ export const sunFragment = /* glsl */ `
     // hot white middle, darker and redder towards the edge of the disc
     float facing = max(dot(normalize(vNormal), normalize(vViewDir)), 0.0);
     color = mix(color, vec3(1.0, 0.96, 0.86), pow(facing, 2.0) * 0.55);
-    color *= mix(0.42, 1.0, pow(facing, 0.5));
+    color *= mix(0.3, 1.0, pow(facing, 0.6));
 
-    gl_FragColor = vec4(color * 3.4 * brightness, 1.0);
+    // only the middle of the disc goes past the bloom threshold, so the edge stays round and sharp
+    gl_FragColor = vec4(color * 1.6 * brightness, 1.0);
   }
 `;
 
@@ -69,8 +70,9 @@ export const coronaFragment = /* glsl */ `
     float r = length(vPoint) * extent;
     float above = max(r - 1.0, 0.0);
 
-    float inner = exp(-above * 3.2);
-    float outer = exp(-above * 0.9) * 0.22;
+    // a tight glow hugging the disc, and a faint wider one that is gone well before the planets
+    float inner = exp(-above * 5.5) * 0.85;
+    float outer = exp(-above * 1.8) * 0.07;
 
     // faint streamers that drift very slowly
     float angle = atan(vPoint.y, vPoint.x);

@@ -26,7 +26,7 @@ export function createScene(canvas) {
 
   // There are no three.js lights: the planet shaders light themselves from the Sun's position.
 
-  // Bloom makes the sun glow. Only pixels brighter than white (the sun, its corona) pass the threshold.
+  // Bloom makes the sun glow. Only pixels well past white (the middle of the sun) pass the threshold.
   // The render target keeps multisampling, so edges and orbit lines stay smooth.
   const target = new THREE.WebGLRenderTarget(window.innerWidth * pixelRatio, window.innerHeight * pixelRatio, {
     type: THREE.HalfFloatType,
@@ -36,7 +36,7 @@ export function createScene(canvas) {
   composer.setPixelRatio(pixelRatio);
   composer.setSize(window.innerWidth, window.innerHeight);
   composer.addPass(new RenderPass(scene, camera));
-  const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.7, 0.5, 1.0);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.35, 0.2, 1.15);
   // the glow is soft anyway, so the blur runs at half the screen's CSS size
   const setBloomSize = bloom.setSize.bind(bloom);
   bloom.setSize = (width, height) => setBloomSize(width / pixelRatio / 2, height / pixelRatio / 2);
@@ -276,7 +276,7 @@ function createSun() {
   // The corona is a flat glow that always faces the camera. It's pushed far behind
   // the Sun (and scaled up to look the same), so it lights up empty space but never
   // washes over a planet that sits in front of it.
-  const CORONA_EXTENT = 7; // in Sun radii
+  const CORONA_EXTENT = 3.2; // in Sun radii
   const coronaMaterial = new THREE.ShaderMaterial({
     uniforms: {
       time: { value: 0 },
@@ -309,7 +309,7 @@ function createSun() {
       surfaceMaterial.uniforms.time.value = elapsed;
       surfaceMaterial.uniforms.brightness.value = 0.35 + 0.65 * glowAmount;
       coronaMaterial.uniforms.time.value = elapsed;
-      coronaMaterial.uniforms.strength.value = 1.1 * glowAmount;
+      coronaMaterial.uniforms.strength.value = 0.9 * glowAmount;
 
       group.getWorldPosition(sunPosition);
       toCamera.copy(camera.position).sub(sunPosition);
