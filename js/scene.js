@@ -24,10 +24,7 @@ export function createScene(canvas) {
   const camera = new THREE.PerspectiveCamera(fovFor(aspect), aspect, 0.05, 8000);
   camera.position.set(0, 120, 260);
 
-  // All light comes from the sun. A tiny bit of ambient keeps the night side from being pure black.
-  const sunLight = new THREE.PointLight('#fff4e6', 3.2, 0, 0);
-  scene.add(sunLight);
-  scene.add(new THREE.AmbientLight('#8c96b8', 0.045));
+  // There are no three.js lights: the planet shaders light themselves from the Sun's position.
 
   // Bloom makes the sun glow. Only pixels brighter than white (the sun, its corona) pass the threshold.
   // The render target keeps multisampling, so edges and orbit lines stay smooth.

@@ -38,7 +38,7 @@ const clock = createSimClock({ speedIndex: DEFAULT_SPEED });
 
 const planets = createPlanets(world.system);
 const orbitLines = createOrbitLines(world.system, planets.list, clock.date, world.renderer);
-const belt = createAsteroidBelt(world.system, { count: smallScreen.matches ? 4500 : 9000 });
+const belt = createAsteroidBelt(world.system, { count: smallScreen.matches ? 7000 : 14000 });
 
 planets.update(clock.date, 0, 0);
 fitOverview(world.camera, planets.list);
@@ -223,7 +223,7 @@ function frame() {
   clock.tick(delta);
   const date = clock.date;
   planets.update(date, clock.rate, delta);
-  belt.update(date);
+  belt.update(date, world.camera);
   for (const planet of planets.list) orbitLines.setProgress(planet.data.id, planet.progress);
   updateDate(date);
 
