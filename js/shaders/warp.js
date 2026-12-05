@@ -1,6 +1,7 @@
 // Star streaks for the warp intro. Everything is worked out in camera space:
 // each star sits in a lane around the view axis and slides towards the camera
-// as `travel` grows, so nothing has to be updated per star on the CPU.
+// as travel grows, so nothing has to be updated per star on the CPU.
+// collapse pulls every lane into the middle, so the streaks shrink into one point.
 
 export const warpVertex = /* glsl */ `
   attribute vec2 lane;
@@ -10,6 +11,7 @@ export const warpVertex = /* glsl */ `
 
   uniform float travel;
   uniform float stretch;
+  uniform float collapse;
   uniform float depth;
   uniform float width;
   uniform vec2 resolution;
@@ -27,8 +29,9 @@ export const warpVertex = /* glsl */ `
     // how far in front of the camera this star is, looping round when it passes us
     float z = depth - mod(offset * depth + travel, depth) + 2.0;
 
-    vec4 headClip = projectionMatrix * vec4(lane, -z, 1.0);
-    vec4 tailClip = projectionMatrix * vec4(lane, -(z + stretch), 1.0);
+    vec2 spot = lane * (1.0 - collapse);
+    vec4 headClip = projectionMatrix * vec4(spot, -z, 1.0);
+    vec4 tailClip = projectionMatrix * vec4(spot, -(z + stretch), 1.0);
 
     vec2 dir = toPixels(headClip) - toPixels(tailClip);
     float len = length(dir);
@@ -45,7 +48,7 @@ export const warpVertex = /* glsl */ `
     vAlong = position.y;
     vSide = position.x;
     // stars come out of the distance and fade just before they reach us
-    vFade = (1.0 - smoothstep(depth * 0.55, depth, z)) * smoothstep(2.0, 24.0, z) * shade;
+    vFade = (1.0 - smoothstep(depth * 0.55, depth, z)) * smoothstep(6.0, 60.0, z) * shade;
     vColor = tint;
     gl_Position = clip;
   }
@@ -60,9 +63,10 @@ export const warpFragment = /* glsl */ `
   varying vec3 vColor;
 
   void main() {
-    float across = 1.0 - smoothstep(0.0, 1.0, abs(vSide));
-    float along = 1.0 - vAlong * 0.85;
-    float light = across * across * along * vFade * opacity;
+    float across = 1.0 - smoothstep(0.0, 1.0, min(abs(vSide), 1.0));
+    // bright head, fading tail; the head goes past white so the bloom catches it
+    float along = pow(clamp(1.0 - vAlong, 0.0, 1.0), 1.6);
+    float light = across * across * (0.15 + along * 1.6) * vFade * opacity;
     gl_FragColor = vec4(vColor * light, 1.0);
   }
 `;

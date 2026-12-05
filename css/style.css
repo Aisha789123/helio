@@ -694,7 +694,7 @@ button {
   justify-content: center;
   gap: 22px;
   background: var(--bg);
-  transition: opacity 0.9s ease, visibility 0.9s;
+  transition: opacity 0.35s ease, visibility 0.35s;
 }
 
 .loader.is-done {
@@ -752,15 +752,6 @@ button {
 }
 
 /* ---------- intro ---------- */
-
-.warp-flash {
-  position: fixed;
-  inset: 0;
-  z-index: 8;
-  pointer-events: none;
-  opacity: 0;
-  background: radial-gradient(circle at 50% 50%, #ffffff 0%, rgba(222, 230, 255, 0.92) 35%, rgba(150, 168, 235, 0.75) 100%);
-}
 
 .skip-button {
   position: fixed;

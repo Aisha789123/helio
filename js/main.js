@@ -329,3 +329,8 @@ frame();
 // lets the loading watchdog know the scripts are running
 document.body.dataset.started = 'true';
 
+// ?debug gives the console a handle on the scene
+if (new URLSearchParams(location.search).has('debug')) {
+  window.helio = { world, planets, orbitLines, belt, clock, rig, galaxy, intro };
+}
+
