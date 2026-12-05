@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { galaxyVertex, galaxyFragment } from './shaders/galaxy.js';
+import { galaxyVertex, galaxyFragment, sunTrailVertex, sunTrailFragment } from './shaders/galaxy.js';
 import { overviewPosition } from './camera.js';
 
 // "Through the galaxy": the Sun moves forward through space and the planets
@@ -16,7 +16,6 @@ const SPEED = 24; // scene units per second
 const RAMP = 3; // seconds to get up to speed
 const MAX_AGE = 16; // seconds of trail
 const MERCURY_PERIOD = 3.2; // seconds per orbit in this view
-const SUN = 8; // index of the Sun in the trail arrays
 
 const ENTER_LENGTH = 3.2;
 const EXIT_LENGTH = 2.6;
@@ -35,6 +34,8 @@ export function createGalaxyView({ world, rig, planets, reducedMotion = false, o
   const small = window.innerWidth < 760;
   const trails = createTrails(planets.list, small ? 1200 : 2200);
   world.system.add(trails.points);
+  const sunTrail = createSunTrail();
+  world.system.add(sunTrail.mesh);
 
   let mode = null; // null, 'in' or 'out'
   let time = 0;
@@ -48,33 +49,106 @@ export function createGalaxyView({ world, rig, planets, reducedMotion = false, o
   const sideA = new THREE.Vector3().crossVectors(DIRECTION, new THREE.Vector3(0, 0, 1)).normalize();
   const sideB = new THREE.Vector3().crossVectors(DIRECTION, sideA).normalize();
 
-  function galaxyPose(t, out) {
-    const portrait = camera.aspect < 1;
-    const vHalf = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
-    const hHalf = vHalf * camera.aspect;
-    // the spiral is long along the path and narrower across it
-    const along = 215;
-    const across = 125;
-    const distance = 1.05 * (portrait ? Math.max(across / hHalf, along / vHalf) : Math.max(along / hHalf, across / vHalf));
+  // Points that show how big the picture is right now: every planet, a few
+  // moments back along each spiral, and the end of the Sun's trail
+  const samples = [];
+  function sampleScene(t) {
+    samples.length = 0;
+    const now = travelled(t);
+    planets.list.forEach((planet, i) => {
+      for (let age = 0; age <= MAX_AGE; age += 1) {
+        if (t - age < 0) break;
+        const past = travelled(t - age);
+        const angle = trails.startAngle[i] + trails.turnRate[i] * past;
+        samples.push(
+          new THREE.Vector3(Math.cos(angle), 0, -Math.sin(angle))
+            .multiplyScalar(trails.radius[i])
+            .addScaledVector(DIRECTION, -SPEED * (now - past))
+        );
+      }
+    });
+    samples.push(new THREE.Vector3().addScaledVector(DIRECTION, -sunTrail.lengthAt(t)));
+    return samples;
+  }
 
+  // How far back and where to aim so every sample fits, leaving room for the note at the bottom
+  const fit = { distance: 0, target: new THREE.Vector3(), ready: false };
+  const right = new THREE.Vector3();
+  const upward = new THREE.Vector3();
+  const middle = new THREE.Vector3();
+  const rel = new THREE.Vector3();
+
+  function frame(points, view, up) {
+    const portrait = camera.aspect < 1;
+    const tanV = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
+    const tanH = tanV * camera.aspect;
+    // usable part of the screen, in -1..1 units
+    const top = portrait ? 0.78 : 0.86;
+    const bottom = portrait ? -0.6 : -0.66;
+    const side = portrait ? 0.9 : 0.86;
+
+    upward.copy(up);
+    right.crossVectors(view, upward).normalize();
+    upward.crossVectors(right, view).normalize();
+
+    // aim at the middle of the picture as seen from this side
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (const p of points) {
+      const x = p.dot(right);
+      const y = p.dot(upward);
+      minX = Math.min(minX, x);
+      maxX = Math.max(maxX, x);
+      minY = Math.min(minY, y);
+      maxY = Math.max(maxY, y);
+    }
+    middle.copy(right).multiplyScalar((minX + maxX) / 2).addScaledVector(upward, (minY + maxY) / 2);
+
+    const halfV = (top - bottom) / 2;
+    let distance = 60;
+    for (const p of points) {
+      rel.copy(p).sub(middle);
+      const depth = rel.dot(view);
+      distance = Math.max(
+        distance,
+        Math.abs(rel.dot(right)) / (tanH * side) - depth,
+        Math.abs(rel.dot(upward)) / (tanV * halfV) - depth
+      );
+    }
+    // move the aim down so the picture sits in the space above the note
+    middle.addScaledVector(upward, -((top + bottom) / 2) * tanV * distance);
+    return distance;
+  }
+
+  function galaxyPose(t, delta, out) {
+    const portrait = camera.aspect < 1;
     const turn = 0.9 + t * (reducedMotion ? 0.015 : 0.045);
     const lift = 0.3 + 0.08 * Math.sin(t * 0.13);
-    out.target.copy(DIRECTION).multiplyScalar(-130);
-    out.position
+    const toCamera = new THREE.Vector3()
       .copy(sideA)
       .multiplyScalar(Math.cos(turn))
       .addScaledVector(sideB, Math.sin(turn))
       .multiplyScalar(Math.cos(lift))
-      .addScaledVector(DIRECTION, Math.sin(lift))
-      .multiplyScalar(distance * (1 + 0.04 * Math.sin(t * 0.2)))
-      .add(out.target);
+      .addScaledVector(DIRECTION, Math.sin(lift));
+    const view = toCamera.clone().negate();
 
     // Turn the camera so the path runs up the screen on phones, and
     // left to right (rising a little) on wide screens
-    const view = out.target.clone().sub(out.position).normalize();
     const onScreen = DIRECTION.clone().addScaledVector(view, -DIRECTION.dot(view)).normalize();
     const angle = portrait ? 80 : 18;
     out.up.copy(onScreen).applyAxisAngle(view, THREE.MathUtils.degToRad(angle - 90));
+
+    const distance = frame(sampleScene(t), view, out.up);
+    // ease towards the new framing, so the camera pulls back smoothly as the spirals grow
+    const k = fit.ready ? Math.min(1, delta * 1.5) : 1;
+    fit.distance += (distance - fit.distance) * k;
+    fit.target.lerp(middle, k);
+    fit.ready = true;
+
+    out.target.copy(fit.target);
+    out.position.copy(fit.target).addScaledVector(toCamera, fit.distance);
     return out;
   }
 
@@ -168,6 +242,9 @@ export function createGalaxyView({ world, rig, planets, reducedMotion = false, o
       rig.controls.enabled = false;
       trails.points.visible = true;
       trails.uniforms.opacity.value = 1;
+      sunTrail.mesh.visible = true;
+      sunTrail.uniforms.opacity.value = 1;
+      fit.ready = false;
       startTransition(ENTER_LENGTH);
     },
 
@@ -184,6 +261,7 @@ export function createGalaxyView({ world, rig, planets, reducedMotion = false, o
       if (!mode) return;
       time += delta;
       trails.uniforms.time.value = time;
+      sunTrail.uniforms.trailLength.value = sunTrail.lengthAt(time);
       trails.uniforms.pixelScale.value = window.innerHeight / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
 
       if (transition) transition.elapsed += delta;
@@ -192,11 +270,12 @@ export function createGalaxyView({ world, rig, planets, reducedMotion = false, o
       placePlanets();
 
       if (mode === 'in') {
-        galaxyPose(time, goal);
+        galaxyPose(time, delta, goal);
         applyPose(transition ? blendPose(transition.from, goal, easeInOut(k), pose) : goal);
         if (k === 1) transition = null;
       } else {
         trails.uniforms.opacity.value = 1 - clamp01(k * 1.6);
+        sunTrail.uniforms.opacity.value = trails.uniforms.opacity.value;
         homePose(goal);
         applyPose(blendPose(transition.from, goal, easeInOut(k), pose));
         if (k === 1) {
@@ -204,6 +283,7 @@ export function createGalaxyView({ world, rig, planets, reducedMotion = false, o
           mode = null;
           blend = 0;
           trails.points.visible = false;
+          sunTrail.mesh.visible = false;
           camera.up.set(0, 1, 0);
           camera.lookAt(0, 0, 0);
           rig.controls.target.set(0, 0, 0);
@@ -215,10 +295,10 @@ export function createGalaxyView({ world, rig, planets, reducedMotion = false, o
   };
 }
 
-// One set of points per planet plus one for the Sun. Each point is a moment
-// in the past; the shader turns that into a place on the spiral.
+// One set of points per planet. Each point is a moment in the past;
+// the shader turns that into a place on the spiral.
 function createTrails(planetList, perBody) {
-  const bodies = planetList.length + 1;
+  const bodies = planetList.length;
   const count = perBody * bodies;
   const ages = new Float32Array(count);
   const owners = new Float32Array(count);
@@ -227,13 +307,12 @@ function createTrails(planetList, perBody) {
   const dir = new THREE.Vector3();
 
   for (let b = 0; b < bodies; b++) {
-    const spread = b === SUN ? 2.2 : 1;
     for (let k = 0; k < perBody; k++) {
       const i = b * perBody + k;
       // spread evenly over the trail, with a little randomness so it doesn't look stepped
       ages[i] = ((k + Math.random()) / perBody) * MAX_AGE;
       owners[i] = b;
-      dir.randomDirection().multiplyScalar(Math.random() * spread);
+      dir.randomDirection().multiplyScalar(Math.random());
       jitters.set([dir.x, dir.y, dir.z], i * 3);
       sparkles[i] = Math.random();
     }
@@ -248,13 +327,14 @@ function createTrails(planetList, perBody) {
   geometry.setAttribute('sparkle', new THREE.BufferAttribute(sparkles, 1));
 
   const colors = planetList.map((planet) => new THREE.Color(planet.data.color).offsetHSL(0, 0.12, 0.05).multiplyScalar(0.7));
-  colors.push(new THREE.Color('#ffd9a8').multiplyScalar(0.95));
+  // the shader's arrays have room for nine bodies
+  colors.push(new THREE.Color());
   const sizes = planetList.map(() => 0.9);
-  sizes.push(2.2);
+  sizes.push(0);
 
-  const radius = new Array(bodies).fill(0);
-  const startAngle = new Array(bodies).fill(0);
-  const turnRate = new Array(bodies).fill(0);
+  const radius = new Array(9).fill(0);
+  const startAngle = new Array(9).fill(0);
+  const turnRate = new Array(9).fill(0);
 
   const uniforms = {
     time: { value: 0 },
@@ -288,4 +368,55 @@ function createTrails(planetList, perBody) {
   points.visible = false;
 
   return { points, uniforms, radius, startAngle, turnRate };
+}
+
+// A smooth glowing ribbon behind the Sun, growing as it travels
+function createSunTrail() {
+  const segments = 64;
+  const along = [];
+  const side = [];
+  const index = [];
+  for (let i = 0; i <= segments; i++) {
+    along.push(i / segments, i / segments);
+    side.push(-1, 1);
+    if (i < segments) {
+      const a = i * 2;
+      index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(new Array(along.length * 3).fill(0), 3));
+  geometry.setAttribute('along', new THREE.Float32BufferAttribute(along, 1));
+  geometry.setAttribute('side', new THREE.Float32BufferAttribute(side, 1));
+  geometry.setIndex(index);
+
+  const uniforms = {
+    direction: { value: DIRECTION },
+    trailLength: { value: 0 },
+    width: { value: 5 },
+    color: { value: new THREE.Color('#ffcf94') },
+    opacity: { value: 1 },
+  };
+  const material = new THREE.ShaderMaterial({
+    uniforms,
+    vertexShader: sunTrailVertex,
+    fragmentShader: sunTrailFragment,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    transparent: true,
+    depthWrite: false,
+  });
+  material.name = 'sun trail';
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.frustumCulled = false;
+  mesh.visible = false;
+
+  return {
+    mesh,
+    uniforms,
+    // as long as the planet trails: the distance covered in the last MAX_AGE seconds
+    lengthAt(t) {
+      return SPEED * (travelled(t) - travelled(t - MAX_AGE));
+    },
+  };
 }
