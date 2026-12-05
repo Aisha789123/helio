@@ -11,6 +11,8 @@ There's also a birthday view: enter your date of birth and the planets wind back
 - The Sun, all eight planets and our Moon, with real textures, axial tilts and day lengths
 - Planet positions worked out from JPL's Keplerian elements (Standish), Moon phase from Meeus
 - Time controls: pause, speed up to a year per second, jump back to today
+- A short warp-speed intro, a nebula sky and glowing orbit trails, all drawn with small shaders in `js/shaders/`
+- "Through the galaxy": the Sun moves through space and every planet draws a spiral behind it. The tilt between the planets' orbits and the Sun's path is real (about 60 degrees); the speed is not
 - Facts from the NASA Planetary Fact Sheet, kept in `js/data/planets.js`
 
 Sizes and distances are squashed so everything fits on one screen. Directions and order are real; the scale isn't.

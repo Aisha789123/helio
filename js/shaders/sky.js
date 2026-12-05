@@ -104,7 +104,7 @@ export const starFragment = /* glsl */ `
     // a sharp core with a soft halo around it
     float core = exp(-d * d * 6.0);
     float glow = exp(-d * d * 2.5) * halo;
-    float light = (core + glow) * smoothstep(1.0, 0.7, d);
+    float light = (core + glow) * (1.0 - smoothstep(0.7, 1.0, d));
     gl_FragColor = vec4(vColor * light * brightness * vLight, 1.0);
   }
 `;

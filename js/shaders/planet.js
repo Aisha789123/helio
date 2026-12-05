@@ -47,7 +47,7 @@ export const planetFragment = /* glsl */ `
       float clouds = texture2D(cloudMap, vUv + vec2(cloudOffset, 0.0)).r;
       vec3 night = texture2D(nightMap, vUv).rgb;
       // oceans are the dark blue parts of the day map
-      float water = smoothstep(0.05, 0.0, albedo.r - albedo.b * 0.6);
+      float water = 1.0 - smoothstep(0.0, 0.05, albedo.r - albedo.b * 0.6);
       albedo = mix(albedo, vec3(0.92), clouds * 0.92);
     #endif
 

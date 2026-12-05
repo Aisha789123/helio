@@ -246,8 +246,14 @@ labels.setVisible(false);
 function onLoaded() {
   if (loaded) return;
   loaded = true;
-  // compile shaders now so the first frames of the intro don't stutter
+  // Compile every shader now, hidden ones too, so nothing stutters when it first appears
+  const hidden = [];
+  world.scene.traverse((object) => {
+    if (!object.visible) hidden.push(object);
+  });
+  hidden.forEach((object) => (object.visible = true));
   world.renderer.compile(world.scene, world.camera);
+  hidden.forEach((object) => (object.visible = false));
   document.querySelector('#loader').classList.add('is-done');
   document.body.classList.remove('is-loading');
   if (reducedMotion) intro.skip();

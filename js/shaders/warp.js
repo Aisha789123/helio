@@ -45,7 +45,7 @@ export const warpVertex = /* glsl */ `
     vAlong = position.y;
     vSide = position.x;
     // stars come out of the distance and fade just before they reach us
-    vFade = smoothstep(depth, depth * 0.55, z) * smoothstep(2.0, 24.0, z) * shade;
+    vFade = (1.0 - smoothstep(depth * 0.55, depth, z)) * smoothstep(2.0, 24.0, z) * shade;
     vColor = tint;
     gl_Position = clip;
   }

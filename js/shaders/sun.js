@@ -77,7 +77,7 @@ export const coronaFragment = /* glsl */ `
     vec3 q = vec3(cos(angle) * 2.5, sin(angle) * 2.5, time * 0.03);
     float streamers = 0.75 + 0.5 * fbm(q + above * 0.35);
 
-    float light = (inner + outer * streamers) * smoothstep(extent, extent * 0.6, r);
+    float light = (inner + outer * streamers) * (1.0 - smoothstep(extent * 0.6, extent, r));
     vec3 color = mix(vec3(1.0, 0.62, 0.32), vec3(1.0, 0.9, 0.75), inner);
     gl_FragColor = vec4(color * light * strength, 1.0);
   }
