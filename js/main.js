@@ -9,7 +9,7 @@ import { initTimeControls, initPlanetBar, initPanel, initLabels, formatDate } fr
 import { initBirthday } from './birthday.js';
 import { createIntro } from './intro.js';
 import { createGalaxyView } from './galaxy.js';
-import { loadingManager } from './textures.js';
+import { loadingManager, fillMissingTextures } from './textures.js';
 import { planets as planetData } from './data/planets.js';
 
 const smallScreen = window.matchMedia('(max-width: 760px)');
@@ -29,7 +29,10 @@ loadingManager.onProgress = (url, done, total) => {
 };
 loadingManager.onLoad = () => onLoaded();
 // never leave people stuck on the loader if a file hangs
-setTimeout(() => onLoaded(), 15000);
+setTimeout(() => {
+  if (!loaded) console.error('Loading took longer than 15 seconds, starting without the missing files');
+  onLoaded();
+}, 15000);
 
 const canvas = document.querySelector('#scene');
 const world = createScene(canvas);
@@ -246,14 +249,13 @@ labels.setVisible(false);
 function onLoaded() {
   if (loaded) return;
   loaded = true;
-  // Compile every shader now, hidden ones too, so nothing stutters when it first appears
-  const hidden = [];
-  world.scene.traverse((object) => {
-    if (!object.visible) hidden.push(object);
-  });
-  hidden.forEach((object) => (object.visible = true));
-  world.renderer.compile(world.scene, world.camera);
-  hidden.forEach((object) => (object.visible = false));
+  fillMissingTextures();
+  try {
+    world.compileAll();
+  } catch (error) {
+    // the shaders will still be built on first use, just with a small hitch
+    console.error('Could not prepare the shaders up front:', error);
+  }
   document.querySelector('#loader').classList.add('is-done');
   document.body.classList.remove('is-loading');
   if (reducedMotion) intro.skip();
@@ -324,4 +326,6 @@ document.addEventListener('visibilitychange', () => {
 
 updateViewShift();
 frame();
+// lets the loading watchdog know the scripts are running
+document.body.dataset.started = 'true';
 

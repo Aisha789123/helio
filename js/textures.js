@@ -4,15 +4,31 @@ const TEXTURE_PATH = 'assets/textures/';
 
 export const loadingManager = new THREE.LoadingManager();
 const loader = new THREE.TextureLoader(loadingManager);
+const pending = [];
+
+// For textures that haven't loaded yet when the site starts anyway
+export function fillMissingTextures() {
+  for (const { texture, file, useFallback } of pending) {
+    if (texture.image) continue;
+    console.error(`Texture ${TEXTURE_PATH + file} is taking too long, drawing a generated one for now`);
+    useFallback();
+  }
+}
 
 // Loads a texture. If the file is missing, draws a simple canvas
 // texture instead so the scene still looks right.
 export function loadTexture(file, fallback = {}, { color = true } = {}) {
   const texture = loader.load(TEXTURE_PATH + file, undefined, undefined, () => {
-    console.warn(`Could not load ${file}, using a generated texture`);
+    console.error(`Could not load texture ${TEXTURE_PATH + file}, drawing a generated one instead`);
+    useFallback();
+  });
+
+  function useFallback() {
     texture.image = makeFallbackCanvas(fallback);
     texture.needsUpdate = true;
-  });
+  }
+  // if the file is still on its way when the site starts, show the stand-in until it arrives
+  pending.push({ texture, file, useFallback });
   if (color) texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 4;
   return texture;

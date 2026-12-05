@@ -42,7 +42,7 @@ export const trailFragment = /* glsl */ `
   void main() {
     // 0 right behind the planet, growing back along the orbit
     float behind = fract(head - vProgress);
-    // just in front of the planet `behind` is close to 1, so the trail starts with a clean edge
+    // just in front of the planet, behind is close to 1, so the trail starts with a clean edge
     float glow = pow(1.0 - clamp(behind / trailLength, 0.0, 1.0), 2.4) * trail;
 
     float edge = 1.0 - abs(vSide);

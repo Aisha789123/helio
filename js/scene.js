@@ -72,7 +72,63 @@ export function createScene(canvas) {
     composer.render();
   }
 
-  return { renderer, scene, camera, system, sun, sky, resize, update, render };
+  // Builds every shader up front, hidden objects too, so nothing stutters when it
+  // first appears. It compiles for the composer's target, since that's where the
+  // scene is drawn. A shader that fails is logged and its object gets a plain
+  // material, so one broken effect doesn't take the whole site down.
+  function compileAll() {
+    const hidden = [];
+    scene.traverse((object) => {
+      if (!object.visible) hidden.push(object);
+    });
+    hidden.forEach((object) => (object.visible = true));
+    renderer.setRenderTarget(composer.readBuffer);
+    try {
+      renderer.compile(scene, camera);
+      scene.traverse((object) => {
+        if (object.material && !shaderWorks(renderer, object.material)) {
+          console.error(`The shader for "${describe(object)}" failed to compile, using a plain material instead`);
+          object.material = fallbackMaterial(object.material);
+        }
+      });
+    } finally {
+      renderer.setRenderTarget(null);
+      hidden.forEach((object) => (object.visible = false));
+    }
+  }
+
+  return { renderer, scene, camera, system, sun, sky, resize, update, render, compileAll };
+}
+
+function shaderWorks(renderer, material) {
+  const program = renderer.properties.get(material).currentProgram;
+  if (!program) return true;
+  // waits for the compile to finish and fills in program.diagnostics
+  program.getUniforms();
+  return program.diagnostics?.runnable !== false;
+}
+
+function describe(object) {
+  return object.material.name || object.name || object.type;
+}
+
+// Textured things keep their texture, glow effects are simply left out
+function fallbackMaterial(material) {
+  const map = material.uniforms?.map?.value ?? null;
+  const color = material.userData.fallbackColor;
+  const fallback =
+    !map && !color
+      ? new THREE.MeshBasicMaterial({ visible: false })
+      : new THREE.MeshBasicMaterial({
+          map,
+          color: color ?? '#ffffff',
+          side: material.side,
+          transparent: material.transparent,
+          depthWrite: material.depthWrite,
+        });
+  // keep the old uniforms around: code that animates them every frame keeps working
+  fallback.uniforms = material.uniforms;
+  return fallback;
 }
 
 // Tilt of the bright band across the sky. The densest stars follow it too.
@@ -212,6 +268,8 @@ function createSun() {
     vertexShader: sunVertex,
     fragmentShader: sunFragment,
   });
+  surfaceMaterial.name = 'sun';
+  surfaceMaterial.userData.fallbackColor = '#ffe2b0';
   const surface = new THREE.Mesh(new THREE.SphereGeometry(radius, 64, 32), surfaceMaterial);
   group.add(surface);
 
