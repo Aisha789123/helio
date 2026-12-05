@@ -37,7 +37,7 @@ const DEFAULT_SPEED = 1; // one minute per second
 const clock = createSimClock({ speedIndex: DEFAULT_SPEED });
 
 const planets = createPlanets(world.system);
-const orbitLines = createOrbitLines(world.system, planets.list, clock.date);
+const orbitLines = createOrbitLines(world.system, planets.list, clock.date, world.renderer);
 const belt = createAsteroidBelt(world.system, { count: smallScreen.matches ? 4500 : 9000 });
 
 planets.update(clock.date, 0, 0);
@@ -246,6 +246,7 @@ function frame() {
 
 window.addEventListener('resize', () => {
   world.resize();
+  orbitLines.resize();
   if (intro.running) intro.resize();
   fitOverview(world.camera, planets.list);
   updateViewShift();
