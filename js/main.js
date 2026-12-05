@@ -177,6 +177,7 @@ function freeSpace(element) {
 // and keep the overview clear of the controls at the bottom on small screens.
 function updateViewShift() {
   const open = panel.isOpen ? panel.panel : birthday.isOpen ? birthday.panel : null;
+  document.body.classList.toggle('has-panel', open !== null);
   if (!open) return rig.setViewShift(0, stackedLayout.matches && world.camera.aspect >= 1 ? 70 : 0);
   // offset sizes ignore the slide-in transform, so this works mid-animation
   if (smallScreen.matches) rig.setViewShift(0, open.offsetHeight / 2);

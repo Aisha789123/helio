@@ -3,7 +3,6 @@
 *.key
 *.pem
 secrets/
-.claude/
 node_modules/
 PROGRESS.md
 .DS_Store
