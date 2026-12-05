@@ -231,7 +231,8 @@ export function initLabels(planets, onSelect) {
       const height = window.innerHeight;
       if (!labels[0].width) measure();
 
-      const sun = toScreen(v.set(0, 0, 0).clone(), sunRadius * 1.15, camera, width, height);
+      // the sun with its corona: labels keep out of the glow, not just the disc
+      const sun = toScreen(v.set(0, 0, 0).clone(), sunRadius * 1.8, camera, width, height);
       const discs = labels.map(({ planet }) => toScreen(planet.group.position, planet.radius * planet.group.scale.x, camera, width, height));
       const taken = [discBox(sun)];
       discs.forEach((d) => taken.push(discBox(d)));
@@ -251,9 +252,10 @@ export function initLabels(planets, onSelect) {
           { x: disc.x - w / 2, y: disc.y + gap },
         ];
         const ownDisc = i + 1; // index of this planet's own disc in `taken`
+        const onScreen = (box) => box.x >= 4 && box.y >= 4 && box.x + w <= width - 4 && box.y + h <= height - 4;
         const spot = spots.find((box) => {
           const rect = { ...box, w, h };
-          return taken.every((other, k) => k === ownDisc || !overlaps(rect, other));
+          return onScreen(box) && taken.every((other, k) => k === ownDisc || !overlaps(rect, other));
         });
 
         if (!spot) return setShown(label, false);

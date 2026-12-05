@@ -6,14 +6,14 @@ import { beltVertex, beltFragment } from './shaders/asteroids.js';
 // roughly 2.1 to 3.3 AU. The gaps between bands are the Kirkwood gaps, where
 // Jupiter's pull keeps the belt empty.
 const BANDS = [
-  { from: 2.12, to: 2.48 },
-  { from: 2.52, to: 2.8 },
-  { from: 2.84, to: 2.94 },
-  { from: 2.98, to: 3.28 },
+  { from: 2.2, to: 2.48 },
+  { from: 2.53, to: 2.8 },
+  { from: 2.85, to: 2.94 },
+  { from: 2.98, to: 3.2 },
 ];
 const BELT_WIDTH = BANDS.reduce((sum, band) => sum + band.to - band.from, 0);
 
-export function createAsteroidBelt(scene, { count = 12000 } = {}) {
+export function createAsteroidBelt(scene, { count = 6000 } = {}) {
   const orbits = new Float32Array(count * 3);
   const sizes = new Float32Array(count);
   const shades = new Float32Array(count);
@@ -24,11 +24,11 @@ export function createAsteroidBelt(scene, { count = 12000 } = {}) {
     const mix = (Math.random() + Math.random()) / 2;
     const au = band.from + mix * (band.to - band.from);
     // thin: a few percent of the distance, more particles close to the middle plane
-    const height = (Math.random() + Math.random() + Math.random() - 1.5) * 0.04 * au;
+    const height = (Math.random() + Math.random() + Math.random() - 1.5) * 0.025 * au;
     orbits.set([au, Math.random() * Math.PI * 2, height], i * 3);
     // mostly fine dust, now and then a bigger grain
-    sizes[i] = 0.12 + Math.pow(Math.random(), 5) * 0.4;
-    shades[i] = 0.12 + Math.random() * 0.28;
+    sizes[i] = 0.08 + Math.pow(Math.random(), 5) * 0.22;
+    shades[i] = 0.05 + Math.random() * 0.13;
   }
 
   const geometry = new THREE.BufferGeometry();

@@ -2,14 +2,14 @@ import * as THREE from 'three';
 import { orbitPath, toScene } from './orbits.js';
 import { trailVertex, trailFragment } from './shaders/trail.js';
 
-const BASE = 0.05; // the faint full orbit
-const TRAIL = 1.15; // brightness right behind the planet
+const BASE = 0.07; // the faint full orbit
+const TRAIL = 0.95; // brightness right behind the planet
 
 // One glowing trail per planet, in the planet's own colour
 export function createOrbitLines(scene, planets, date, renderer) {
   const lines = new Map();
   const resolution = { value: renderer.getDrawingBufferSize(new THREE.Vector2()) };
-  const width = { value: 2.6 * renderer.getPixelRatio() };
+  const width = { value: 1.8 * renderer.getPixelRatio() };
 
   for (const planet of planets) {
     const geometry = makeRibbon(orbitPath(planet.data, date));
@@ -26,6 +26,8 @@ export function createOrbitLines(scene, planets, date, renderer) {
       },
       vertexShader: trailVertex,
       fragmentShader: trailFragment,
+      // built in screen space, so which way the triangles face depends on the direction of the line
+      side: THREE.DoubleSide,
       blending: THREE.AdditiveBlending,
       transparent: true,
       depthWrite: false,

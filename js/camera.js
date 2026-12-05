@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { sceneDistance } from './orbits.js';
+import { sceneRadius } from './data/planets.js';
 
 const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
@@ -17,12 +19,15 @@ export function fovFor(aspect) {
 }
 
 // The overview camera is placed per date: we try a ring of viewing angles and
-// keep the one that gets closest while every planet stays on screen.
+// keep the one that gets closest while every planet, and the whole asteroid belt
+// with Jupiter's orbit around it, stays on screen. Angles where a planet would sit
+// in the Sun's glare are only used when nothing else fits.
 const overview = { turn: 0.35, distance: 300 };
+const GLARE = sceneRadius.sun * 2.2;
 
 export function fitOverview(camera, planets) {
   const portrait = camera.aspect < 1;
-  const elevation = THREE.MathUtils.degToRad(portrait ? 40 : 21);
+  const elevation = THREE.MathUtils.degToRad(portrait ? 52 : 24);
   // the part of the screen planets may use, in -1..1 screen units (leaves room for the UI)
   const box = portrait ? { x: 0.86, top: 0.72, bottom: -0.5 } : { x: 0.9, top: 0.78, bottom: -0.78 };
 
@@ -30,16 +35,35 @@ export function fitOverview(camera, planets) {
   test.clearViewOffset();
   const point = new THREE.Vector3();
 
-  const fits = (turn, distance) => {
+  const jupiterOrbit = sceneDistance(5.2);
+  const ring = [];
+  for (let i = 0; i < 32; i++) {
+    const angle = (i / 32) * Math.PI * 2;
+    ring.push(new THREE.Vector3(Math.cos(angle) * jupiterOrbit, 0, Math.sin(angle) * jupiterOrbit));
+  }
+  const inside = (p, margin) => Math.abs(p.x) <= box.x - margin && p.y <= box.top - margin && p.y >= box.bottom + margin;
+
+  const place = (turn, distance) => {
     test.position.setFromSphericalCoords(distance, Math.PI / 2 - elevation, turn);
     test.lookAt(0, 0, 0);
     test.updateMatrixWorld();
+  };
+  const fits = (turn, distance) => {
+    place(turn, distance);
     for (const planet of planets) {
-      point.copy(planet.group.position).project(test);
-      const margin = 0.04;
-      if (Math.abs(point.x) > box.x - margin || point.y > box.top - margin || point.y < box.bottom + margin) return false;
+      if (!inside(point.copy(planet.group.position).project(test), 0.04)) return false;
     }
-    return true;
+    return ring.every((p) => inside(point.copy(p).project(test), 0));
+  };
+  // true when a planet sits on or right next to the Sun from this spot
+  const inGlare = (turn, distance) => {
+    place(turn, distance);
+    const toSun = test.position.clone().negate().normalize();
+    return planets.some((planet) => {
+      const dir = planet.group.position.clone().sub(test.position);
+      const reach = Math.atan((GLARE + planet.radius) / test.position.length());
+      return dir.dot(toSun) > 0 && dir.normalize().angleTo(toSun) < reach;
+    });
   };
 
   let best = null;
@@ -47,22 +71,23 @@ export function fitOverview(camera, planets) {
     const turn = (i / 48) * Math.PI * 2;
     // binary search for the closest distance that still fits
     let near = 60;
-    let far = 1200;
+    let far = 1400;
     if (!fits(turn, far)) continue;
     for (let k = 0; k < 18; k++) {
       const middle = (near + far) / 2;
       if (fits(turn, middle)) far = middle;
       else near = middle;
     }
-    if (!best || far < best.distance) best = { turn, distance: far };
+    const clear = !inGlare(turn, far);
+    if (!best || (clear && !best.clear) || (clear === best.clear && far < best.distance)) best = { turn, distance: far, clear };
   }
-  if (best) Object.assign(overview, best, { elevation });
+  if (best) Object.assign(overview, { turn: best.turn, distance: best.distance, elevation });
   else overview.elevation = elevation;
 }
 
 // Where the camera sits when looking at the whole system
 export function overviewPosition(camera, target = new THREE.Vector3()) {
-  const elevation = overview.elevation ?? THREE.MathUtils.degToRad(21);
+  const elevation = overview.elevation ?? THREE.MathUtils.degToRad(24);
   return target.setFromSphericalCoords(overview.distance, Math.PI / 2 - elevation, overview.turn);
 }
 

@@ -26,7 +26,7 @@ export const beltVertex = /* glsl */ `
 
     vec4 mvPosition = modelViewMatrix * vec4(scenePos, 1.0);
     float pixels = size * pixelScale / -mvPosition.z;
-    gl_PointSize = clamp(pixels, 1.0, 4.0) * pixelRatio;
+    gl_PointSize = clamp(pixels, 1.0, 2.5) * pixelRatio;
     // particles smaller than a pixel get dimmer instead of smaller
     vLight = shade * min(pixels, 1.0);
     gl_Position = projectionMatrix * mvPosition;
