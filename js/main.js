@@ -8,6 +8,7 @@ import { createSimClock } from './time.js';
 import { initTimeControls, initPlanetBar, initPanel, initLabels, formatDate } from './ui.js';
 import { initBirthday } from './birthday.js';
 import { createIntro } from './intro.js';
+import { createGalaxyView } from './galaxy.js';
 import { loadingManager } from './textures.js';
 import { planets as planetData } from './data/planets.js';
 
@@ -60,7 +61,7 @@ const birthday = initBirthday({ onShow: showBirthday, onBackToToday: backToToday
 
 function select(id) {
   const planet = planets.byId(id);
-  if (rig.focus === planet) return;
+  if (rig.focus === planet || galaxy.active) return;
   if (intro.running) intro.skip();
   if (birthday.isOpen) birthday.close();
   // open the panel first, so we know how much of the screen is left for the planet
@@ -118,6 +119,50 @@ function backToToday() {
   });
 }
 
+// ---------- through the galaxy ----------
+
+const galaxy = createGalaxyView({
+  world,
+  rig,
+  planets,
+  reducedMotion,
+  onExited: () => labels.setVisible(true),
+});
+const galaxyUi = document.querySelector('#galaxy-ui');
+const galaxyButton = document.querySelector('#galaxy-button');
+
+function enterGalaxy() {
+  if (galaxy.active) return;
+  if (intro.running) intro.skip();
+  if (panel.isOpen) {
+    panel.close();
+    planetBar.setActive(null);
+    orbitLines.highlight(null);
+  }
+  if (birthday.isOpen) backToToday();
+  rig.stop();
+  rig.setViewShift(0, 0);
+  labels.setVisible(false);
+  document.body.classList.add('is-galaxy');
+  galaxyUi.removeAttribute('inert');
+  galaxyUi.setAttribute('aria-hidden', 'false');
+  galaxy.enter();
+  document.querySelector('#galaxy-back').focus({ preventScroll: true });
+}
+
+function leaveGalaxy() {
+  if (!galaxy.active || galaxy.leaving) return;
+  galaxy.exit();
+  document.body.classList.remove('is-galaxy');
+  galaxyUi.setAttribute('inert', '');
+  galaxyUi.setAttribute('aria-hidden', 'true');
+  galaxyButton.focus({ preventScroll: true });
+  updateViewShift();
+}
+
+galaxyButton.addEventListener('click', enterGalaxy);
+document.querySelector('#galaxy-back').addEventListener('click', leaveGalaxy);
+
 // Share of the screen a panel leaves free, as fractions of width and height
 function freeSpace(element) {
   if (smallScreen.matches) return { width: 1, height: 1 - element.offsetHeight / window.innerHeight };
@@ -145,7 +190,7 @@ canvas.addEventListener('pointerup', (event) => {
   const moved = Math.hypot(event.clientX - pointerStart.x, event.clientY - pointerStart.y);
   const quick = performance.now() - pointerStart.time < 500;
   pointerStart = null;
-  if (moved > 6 || !quick || intro.running) return;
+  if (moved > 6 || !quick || intro.running || galaxy.active) return;
   const planet = pickPlanet(event.clientX, event.clientY);
   if (planet) select(planet.data.id);
 });
@@ -178,6 +223,7 @@ function screenRadius(planet) {
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return;
   if (intro.running) return intro.skip();
+  if (galaxy.active) return leaveGalaxy();
   if (panel.isOpen) deselect();
   else if (birthday.isOpen) backToToday();
 });
@@ -223,6 +269,7 @@ function frame() {
   clock.tick(delta);
   const date = clock.date;
   planets.update(date, clock.rate, delta);
+  galaxy.update(delta);
   belt.update(date, world.camera);
   for (const planet of planets.list) orbitLines.setProgress(planet.data.id, planet.progress);
   updateDate(date);
@@ -230,6 +277,12 @@ function frame() {
   if (intro.running) {
     intro.update(delta);
     rig.updateView(delta);
+  } else if (galaxy.active) {
+    rig.updateView(delta);
+    // orbit trails and the belt make way for the spirals, and come back on the way out
+    const back = galaxy.leaving ? 1 : 0;
+    orbitLines.setShown(back, delta);
+    belt.fadeTo(back, delta);
   } else {
     rig.update(delta);
     // close-ups stay clean: no orbit lines, and the belt only near Mars and Jupiter

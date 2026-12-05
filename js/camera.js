@@ -244,6 +244,13 @@ export function createCameraRig(camera, domElement, { reducedMotion = false } = 
     flyTo,
     flyHome,
     update,
+    // drop the current planet and any flight, without moving the camera
+    stop() {
+      focus = null;
+      flight = null;
+      controls.minDistance = 20;
+      controls.maxDistance = 900;
+    },
     // used while something else (the intro) moves the camera
     updateView(delta) {
       applyViewShift(delta);

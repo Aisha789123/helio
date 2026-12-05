@@ -475,11 +475,16 @@ button {
 
 /* ---------- birthday ---------- */
 
-.birthday-button {
+.actions {
   position: fixed;
   top: var(--gutter);
   right: var(--gutter);
   z-index: 10;
+  display: flex;
+  gap: 8px;
+}
+
+.pill-button {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -491,11 +496,11 @@ button {
   transition: border-color 0.2s;
 }
 
-.birthday-button:hover {
+.pill-button:hover {
   border-color: rgba(244, 237, 225, 0.4);
 }
 
-.birthday-button svg {
+.pill-button svg {
   width: 16px;
   height: 16px;
 }
@@ -780,7 +785,7 @@ button {
 .time,
 .planet-bar,
 .footer,
-.birthday-button,
+.actions,
 .labels {
   transition: opacity 1.2s ease;
 }
@@ -789,10 +794,47 @@ button {
 .is-intro .time,
 .is-intro .planet-bar,
 .is-intro .footer,
-.is-intro .birthday-button,
-.is-intro .labels {
+.is-intro .actions,
+.is-intro .labels,
+.is-galaxy .time,
+.is-galaxy .planet-bar,
+.is-galaxy .footer,
+.is-galaxy .actions,
+.is-galaxy .labels {
   opacity: 0;
   pointer-events: none;
+}
+
+/* ---------- through the galaxy ---------- */
+
+.galaxy-ui {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--gutter) + var(--safe-bottom));
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  width: min(420px, calc(100% - 32px));
+  transform: translateX(-50%);
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 1s ease 0.6s;
+}
+
+.is-galaxy .galaxy-ui {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.galaxy-note {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text-dim);
+  text-wrap: balance;
 }
 
 body:not(.is-intro) .skip-button,
@@ -986,8 +1028,13 @@ body:not(.is-intro) .skip-button,
     margin-top: 22px;
   }
 
-  .birthday-button {
+  .actions {
     top: 16px;
+    flex-direction: column;
+    align-items: flex-end;
+  }
+
+  .pill-button {
     padding: 7px 12px 7px 10px;
   }
 
